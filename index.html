@@ -190,7 +190,22 @@ body.fullboard main.wrap{padding-top:calc(4px + env(safe-area-inset-top))}
 .note b{display:block;font-size:13px;line-height:1.2}
 .note .tm{font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}
 .note .tt{font-size:12px;line-height:1.25;word-break:break-word;margin-top:1px}
-.note.tiny{padding:4px 6px 0}.note.tiny b{display:inline;font-size:11px}
+.note.compact{padding:3px 5px 0}
+.note.compact .tape{height:3px}
+.note.compact .nc{line-height:1.25}
+.note.compact .nc>*{display:inline;font-size:inherit;margin:0 4px 0 0}
+.note.compact .nc b{font-weight:900}
+.note.compact .rz{height:9px}.note.compact .rz::after{display:none}
+.note.clip::after{content:'…';position:absolute;right:2px;bottom:0;padding:0 3px;font-weight:900;font-size:12px;background:inherit;border-radius:4px}
+.peek{position:fixed;z-index:45;width:290px;max-width:calc(100vw - 16px);background:var(--card);color:var(--text);border:1px solid var(--line);
+  border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:12px 14px;display:none}
+.peek.show{display:block}
+.peek .ptape{height:6px;border-radius:4px;margin:-4px -4px 8px}
+.peek .psubj{font-size:18px;font-weight:900}
+.peek .ptime{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums;margin-top:2px}
+.peek .ptitle{font-size:16px;font-weight:700;margin-top:8px;word-break:break-word}
+.peek .pline{font-size:14px;margin-top:6px;white-space:pre-wrap;word-break:break-word}
+.peek .row{margin-top:12px}
 .note.done{opacity:.45}.note.done b::after{content:' ✓'}
 .note.drag{z-index:30;box-shadow:0 14px 26px rgba(0,0,0,.32);cursor:grabbing;opacity:.96}
 .note .rz{position:absolute;left:0;right:0;bottom:0;height:14px;touch-action:none;cursor:ns-resize}
@@ -286,6 +301,7 @@ body.fullboard main.wrap{padding-top:calc(4px + env(safe-area-inset-top))}
 
 <input type="file" id="importFile" accept="application/json,.json" style="display:none">
 <div class="toast" id="toast"></div>
+<div class="peek" id="peek"></div>
 
 <script>
 'use strict';
@@ -568,11 +584,9 @@ function renderBoard() {
       const s = toMin(it.start), e = toMin(it.end), sb = subj(it.subject);
       const ht = Math.max((e - s) * ppm, 14), w = (cw - 8) / n;
       const rot = ((hash(it.id) % 5) - 2) * 0.45;
-      const tiny = ht < 40;
-      h += `<div class="note ${tiny ? 'tiny' : ''} ${it.done ? 'done' : ''}" data-nid="${it.id}" style="top:${(s - t0) * ppm + 1}px;height:${ht - 2}px;left:${4 + lane * w}px;width:${w - 4}px;background:${tint(sb.color, .66)};transform:rotate(${rot}deg)">
+      h += `<div class="note ${it.done ? 'done' : ''}" data-nid="${it.id}" style="top:${(s - t0) * ppm + 1}px;height:${ht - 2}px;left:${4 + lane * w}px;width:${w - 4}px;background:${tint(sb.color, .66)};transform:rotate(${rot}deg)">
         <div class="tape" style="background:${sb.color}"></div>` +
-        (tiny ? `<b>${esc(sb.name)}</b> <span class="tm">${it.start}</span>`
-              : `<b>${esc(sb.name)}</b><div class="tm">${it.start}–${it.end}</div>${it.title ? `<div class="tt">${esc(it.title)}</div>` : ''}`) +
+        `<div class="nc"><b>${esc(sb.name)}</b><div class="tm">${it.start}–${it.end}</div>${it.title ? `<div class="tt">${esc(it.title)}</div>` : ''}</div>` +
         `<div class="rz"></div></div>`;
     }
     if (d === T && nm >= t0) h += `<div class="nowline" style="top:${(nm - t0) * ppm}px"></div>`;
@@ -582,7 +596,9 @@ function renderBoard() {
   $('#main').innerHTML = h;
 
   sizeBoard();
+  fitNotes();
   const b = $('#board');
+  b.addEventListener('scroll', closePeek, { passive: true });
   if (keep) { b.scrollLeft = keep.l; b.scrollTop = keep.t; } else scrollToNow(false);
 
   document.querySelectorAll('[data-pen]').forEach(p => p.onclick = () => { S.ui.pen = p.dataset.pen; save(); render(); });
@@ -591,7 +607,7 @@ function renderBoard() {
   $('#goNow').onclick = () => scrollToNow(true);
   $('#full').onclick = () => { document.body.classList.toggle('fullboard'); render(); };
   $('#help').onclick = () => alert('使い方\n\n・上の科目を選んでボードをタップ → その時刻に付箋が貼れます（長さは横のメニューで変更）\n・「✋ 入力画面」を選んでタップ → くわしい入力画面が開きます\n・付箋を長押し → 上下で時間、左右で日付を移動\n・付箋の下の端を引っ張る → 長さを変更\n・付箋をタップ → 編集・削除\n・「⤢ 全画面」でボードだけの表示になります');
-  document.querySelectorAll('.col').forEach(c => c.onclick = e => { if (!e.target.closest('.note')) tapBoard(c, e.clientY); });
+  document.querySelectorAll('.col').forEach(c => c.onclick = e => { if (!e.target.closest('.note') && !peekClosedAt(400)) tapBoard(c, e.clientY); });
   document.querySelectorAll('.note').forEach(n => {
     n.addEventListener('mousedown', e => { if (e.button === 0) startDrag(n, e.clientX, e.clientY, e.target.classList.contains('rz'), true); });
     n.addEventListener('touchstart', e => {
@@ -674,14 +690,58 @@ function endDrag() {
   return (!d.cancel && !d.moved) ? 'tap' : 'none';
 }
 window.addEventListener('mousemove', e => { if (drag) moveDrag(e.clientX, e.clientY); });
-window.addEventListener('mouseup', () => { if (!drag) return; const id = drag.it.id; if (endDrag() === 'tap') openEdit(id); });
+window.addEventListener('mouseup', () => { if (!drag) return; const id = drag.it.id, n = drag.n; if (endDrag() === 'tap') openPeek(id, n); });
 document.addEventListener('touchmove', e => { if (drag && moveDrag(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
 document.addEventListener('touchend', e => {
-  if (!drag) return; const id = drag.it.id, r = endDrag();
+  if (!drag) return; const id = drag.it.id, n = drag.n, r = endDrag();
   if (r !== 'none') e.preventDefault();
-  if (r === 'tap') openEdit(id);
+  if (r === 'tap') openPeek(id, n);
 }, { passive: false });
 document.addEventListener('touchcancel', () => { if (drag) { drag.cancel = true; drag.moved = false; endDrag(); } });
+
+// 入りきらない付箋は1行に詰めて文字を小さくする
+function fitNotes() {
+  document.querySelectorAll('.note').forEach(n => {
+    const nc = n.querySelector('.nc');
+    const fits = () => nc.offsetTop + nc.scrollHeight <= n.clientHeight + 1;
+    if (fits()) return;
+    n.classList.add('compact');
+    let fs = 12;
+    nc.style.fontSize = fs + 'px';
+    while (!fits() && fs > 8.5) { fs -= 0.5; nc.style.fontSize = fs + 'px'; }
+    if (!fits()) n.classList.add('clip');
+  });
+}
+// 付箋の中身を全部見せる吹き出し
+let peekClosed = 0;
+const peekClosedAt = ms => Date.now() - peekClosed < ms;
+function closePeek() { const p = $('#peek'); if (p.classList.contains('show')) { p.classList.remove('show'); peekClosed = Date.now(); } }
+function openPeek(id, noteEl) {
+  const it = S.items.find(i => i.id === id); if (!it) return;
+  const sb = subj(it.subject), p = $('#peek'), dur = toMin(it.end) - toMin(it.start);
+  p.innerHTML = `<div class="ptape" style="background:${sb.color}"></div>
+    <div class="psubj" style="color:${sb.color}">${esc(sb.name)}${it.done ? ' ✓' : ''}</div>
+    <div class="ptime">${fmtDate(it.date)} ${it.start}〜${it.end}（${fmtDur(dur)}）</div>
+    ${it.title ? `<div class="ptitle">${esc(it.title)}</div>` : ''}
+    ${it.place ? `<div class="pline">📍 ${esc(it.place)}</div>` : ''}
+    ${it.memo ? `<div class="pline">📝 ${esc(it.memo)}</div>` : ''}
+    ${!it.title && !it.place && !it.memo ? '<div class="pline muted">内容・場所・メモは「編集」から入れられます</div>' : ''}
+    <div class="row"><button class="btn sm" id="pDone">${it.done ? '未完了に戻す' : '✓ 完了'}</button><div class="sp"></div>
+      <button class="btn sm dang" id="pDel">削除</button><button class="btn sm pri" id="pEdit">編集</button></div>`;
+  p.classList.add('show');
+  const r = noteEl.getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
+  let left = r.right + 8;
+  if (left + pw > innerWidth - 8) left = r.left - pw - 8;
+  if (left < 8) left = clamp(r.left, 8, innerWidth - pw - 8);
+  let top = clamp(r.top, 8, innerHeight - ph - 8);
+  if (left === clamp(r.left, 8, innerWidth - pw - 8) && r.left - pw - 8 < 8 && r.right + 8 + pw > innerWidth - 8)
+    top = r.bottom + 8 + ph < innerHeight ? r.bottom + 8 : clamp(r.top - ph - 8, 8, innerHeight - ph - 8);
+  p.style.left = left + 'px'; p.style.top = top + 'px';
+  $('#pEdit').onclick = () => { closePeek(); openEdit(id); };
+  $('#pDone').onclick = () => { it.done = !it.done; save(); closePeek(); render(); };
+  $('#pDel').onclick = () => { if (!confirm('この付箋を削除しますか？')) return; S.items = S.items.filter(x => x !== it); save(); closePeek(); render(); toast('削除しました'); };
+}
+document.addEventListener('pointerdown', e => { const p = $('#peek'); if (p.classList.contains('show') && !p.contains(e.target)) closePeek(); }, true);
 
 /* ========== 一覧表 ========== */
 function rangeDates() {
@@ -981,7 +1041,7 @@ function render() {
 // 1分ごとに「いま」の表示を更新（入力中は更新しない）
 let lastDay = today();
 setInterval(() => {
-  if (drag || document.querySelector('.modal.show') || tab === 'settings') { renderHeader(); return; }
+  if (drag || $('#peek').classList.contains('show') || document.querySelector('.modal.show') || tab === 'settings') { renderHeader(); return; }
   if (today() !== lastDay) { if (cur === lastDay) cur = today(); lastDay = today(); }
   render();
 }, 30000);
