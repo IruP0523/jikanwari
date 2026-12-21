@@ -197,6 +197,16 @@ body.fullboard main.wrap{padding-top:calc(4px + env(safe-area-inset-top))}
 .note .rz::after{content:'';position:absolute;left:50%;bottom:3px;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:rgba(0,0,0,.28)}
 .nowline{position:absolute;left:0;right:0;height:2px;background:#e5484d;z-index:6;pointer-events:none}
 .nowline::before{content:'';position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:#e5484d}
+.tag{display:block;margin:2px 4px 0;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:800;color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+.dh.today .tag{box-shadow:0 0 0 1.5px #fff}
+.etag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:800;color:#fff;margin-left:6px;vertical-align:1px}
+.evrow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.evrow:last-child{border-bottom:0}
+.evrow .bar{width:6px;align-self:stretch;border-radius:3px;flex:none}
+.evrow .dt{width:128px;flex:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--sub)}
+.evrow .nm{flex:1;font-weight:800}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;
   padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
 .toast.show{opacity:.92}
@@ -321,11 +331,52 @@ let S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
   if (!S || !Array.isArray(S.items)) S = DEFAULT();
+  normalize();
+}
+function normalize() {
+  if (!Array.isArray(S.exams)) S.exams = DEFAULT().exams;
   S.ui = Object.assign({ ppm: 1.6, pen: '', len: 30 }, S.ui || {});
+  if (!Array.isArray(S.events)) S.events = [];
+  if (!S.seededEvents) {
+    for (const [date, end, name, kind] of SEED_EVENTS) S.events.push({ id: uid(), date, end, name, kind });
+    S.seededEvents = 1; save();
+  }
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast('保存できませんでした（容量やプライベートモードを確認）'); }
+}
+const EV_KINDS = {
+  ceremony: { name: '式・登校日', color: '#3b7dd8' },
+  holiday: { name: '休み', color: '#2f9e6e' },
+  test: { name: 'テスト・模試', color: '#e98c1f' },
+  lesson: { name: '補習', color: '#1aa3a3' },
+  school: { name: '学校行事', color: '#8a5cd1' },
+  other: { name: 'その他', color: '#c2478f' }
+};
+const EXAM_COLOR = '#d64545';
+const SEED_EVENTS = [
+  ['2026-12-23', '2026-12-23', '終業式', 'ceremony'],
+  ['2026-12-24', '2027-01-07', '冬休み', 'holiday'],
+  ['2027-01-04', '2027-01-04', '校内プレ', 'test'],
+  ['2027-01-08', '2027-01-08', '始業式', 'ceremony'],
+  ['2027-01-18', '2027-01-18', '共テ自己採点', 'school'],
+  ['2027-01-19', '2027-01-22', '学年末考査', 'test'],
+  ['2027-01-25', '2027-02-24', '個別対策補習', 'lesson'],
+  ['2027-01-28', '2027-01-28', '予選会', 'other'],
+  ['2027-02-12', '2027-02-12', '登校日', 'ceremony'],
+  ['2027-03-01', '2027-03-01', '卒業式', 'ceremony']
+];
+const evColor = e => (EV_KINDS[e.kind] || EV_KINDS.other).color;
+// その日の行事（試験本番を先頭に、期間の短いものを上に）
+function tagsOn(d) {
+  const out = [];
+  const ex = examOn(d);
+  if (ex) out.push({ name: '🎯' + ex.name + ((ex.days || 1) > 1 ? ` ${daysBetween(ex.date, d) + 1}日目` : ''), color: EXAM_COLOR, exam: true });
+  S.events.filter(e => e.date <= d && d <= (e.end || e.date))
+    .sort((a, b) => daysBetween(a.date, a.end || a.date) - daysBetween(b.date, b.end || b.date))
+    .forEach(e => out.push({ name: e.name, color: evColor(e) }));
+  return out;
 }
 const subj = id => S.subjects.find(s => s.id === id) || { name: '（削除した科目）', color: '#999' };
 const itemsOn = d => S.items.filter(i => i.date === d).sort((a, b) => toMin(a.start) - toMin(b.start) || toMin(a.end) - toMin(b.end));
@@ -365,10 +416,8 @@ function renderDay() {
       <button class="btn sm" id="copyDay" ${items.length ? '' : 'disabled'}>この日をコピー</button>
     </div>`;
 
-  if (exam) {
-    const n = daysBetween(exam.date, cur) + 1;
-    h += `<div class="banner exam">🎯 ${esc(exam.name)} ${exam.days > 1 ? `${n}日目` : ''}</div>`;
-  }
+  for (const t of tagsOn(cur))
+    h += `<div class="banner" style="background:${t.color}1f;color:${t.color};border-left:5px solid ${t.color}">${t.exam ? '' : '📌 '}${esc(t.name)}</div>`;
 
   if (isToday && items.length) {
     const nowItem = items.find(i => toMin(i.start) <= nm && nm < toMin(i.end));
@@ -503,8 +552,9 @@ function renderBoard() {
 
   h += `<div class="board" id="board"><div style="width:${AXIS_W + dates.length * cw}px">`;
   h += `<div class="bhead"><div class="corner" style="width:${AXIS_W}px"></div>` + dates.map(d => {
-    const ex = examOn(d), wd = parseYmd(d).getDay();
-    return `<div class="dh ${d === T ? 'today' : ''} ${ex ? 'exam' : ''}" style="width:${cw}px">${ex ? '🎯' : ''}${parseYmd(d).getMonth() + 1}/${parseYmd(d).getDate()}<span class="w${wd}">(${WD[wd]})</span></div>`;
+    const wd = parseYmd(d).getDay(), tg = tagsOn(d);
+    return `<div class="dh ${d === T ? 'today' : ''}" style="width:${cw}px">${parseYmd(d).getMonth() + 1}/${parseYmd(d).getDate()}<span class="w${wd}">(${WD[wd]})</span>` +
+      tg.slice(0, 3).map(t => `<span class="tag" style="background:${t.color}">${esc(t.name)}</span>`).join('') + `</div>`;
   }).join('') + `</div>`;
 
   h += `<div class="bbody" style="height:${H}px"><div class="axis" style="width:${AXIS_W}px;height:${H}px">`;
@@ -513,7 +563,7 @@ function renderBoard() {
   const bg = `background-image:linear-gradient(to bottom,rgba(0,0,0,.13) 1px,transparent 1px),linear-gradient(to bottom,rgba(0,0,0,.045) 1px,transparent 1px);background-size:100% ${60 * ppm}px,100% ${15 * ppm}px`;
   for (const d of dates) {
     const wd = parseYmd(d).getDay();
-    h += `<div class="col ${d === T ? 'today' : ''} ${examOn(d) ? 'exam' : ''} ${wd === 0 || wd === 6 ? 'wk' : ''}" data-date="${d}" style="width:${cw}px;height:${H}px;${bg}">`;
+    h += `<div class="col ${d === T ? 'today' : ''} ${examOn(d) ? 'exam' : ''} ${wd === 0 || wd === 6 ? 'wk' : ''}" data-date="${d}" style="width:${cw}px;height:${H}px;${bg};${tagsOn(d).length && d !== T ? `background-color:${tagsOn(d)[0].color}14` : ''}">`;
     for (const { it, lane, n } of lanes(itemsOn(d))) {
       const s = toMin(it.start), e = toMin(it.end), sb = subj(it.subject);
       const ht = Math.max((e - s) * ppm, 14), w = (cw - 8) / n;
@@ -644,7 +694,7 @@ function rangeDates() {
     case 'niji': return [t, nj ? addDays(nj, (S.exams[1].days || 1) - 1) : addDays(t, 60)];
     case 'past': return [addDays(t, -14), addDays(t, -1)];
     default: {
-      const ds = S.items.map(i => i.date).sort();
+      const ds = [...S.items.map(i => i.date), ...S.events.map(e => e.date), ...S.events.map(e => e.end || e.date)].sort();
       return ds.length ? [ds[0], ds[ds.length - 1]] : [t, t];
     }
   }
@@ -679,25 +729,43 @@ function renderList() {
       }).join('') + `</div></div>`;
   }
 
-  if (!items.length) {
+  // これからの行事
+  const up = [
+    ...S.exams.map(e => ({ name: '🎯 ' + e.name, date: e.date, end: addDays(e.date, (e.days || 1) - 1), color: EXAM_COLOR })),
+    ...S.events.map(e => ({ name: e.name, date: e.date, end: e.end || e.date, color: evColor(e) }))
+  ].filter(e => e.end >= t).sort((a, b) => a.date.localeCompare(b.date) || b.end.localeCompare(a.end));
+  if (up.length) {
+    h += `<div class="card"><div class="h2" style="font-size:15px">これからの行事</div>` + up.map(e => {
+      const n = daysBetween(t, e.date);
+      return `<div class="evrow"><div class="bar" style="background:${e.color}"></div>
+        <div class="dt">${fmtDate(e.date)}${e.end !== e.date ? '〜' + fmtDate(e.end) : ''}</div>
+        <div class="nm" style="color:${e.color}">${esc(e.name)}</div>
+        <div class="muted">${n > 0 ? `あと${n}日` : '期間中'}</div></div>`;
+    }).join('') +
+    `<div class="legend">${Object.values(EV_KINDS).map(k => `<span class="chip"><span class="dot" style="background:${k.color}"></span>${k.name}</span>`).join('')}<span class="chip"><span class="dot" style="background:${EXAM_COLOR}"></span>入試本番</span></div></div>`;
+  }
+
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) if (items.some(i => i.date === d) || tagsOn(d).length) days.push(d);
+  if (!days.length) {
     h += `<div class="card empty">この期間の予定はありません。</div>`;
   } else {
     h += `<div class="tablewrap"><table><thead><tr><th>時間</th><th>分</th><th>科目</th><th>内容</th><th>場所</th><th>メモ</th><th>完了</th></tr></thead><tbody>`;
-    let last = '';
-    for (const i of items) {
-      if (i.date !== last) {
-        last = i.date;
-        const ex = examOn(i.date);
-        const dayTotal = items.filter(x => x.date === i.date && x.subject !== 'rest').reduce((a, x) => a + toMin(x.end) - toMin(x.start), 0);
-        h += `<tr class="dayhead ${i.date === t ? 'today' : ''} ${ex ? 'exam' : ''}"><td colspan="7">${fmtDate(i.date)}${i.date === t ? '　今日' : ''}${ex ? '　🎯 ' + esc(ex.name) : ''}<span style="float:right;font-weight:600">勉強 ${fmtDur(dayTotal)}</span></td></tr>`;
+    for (const d of days) {
+      const its = items.filter(x => x.date === d), tg = tagsOn(d);
+      const dayTotal = its.filter(x => x.subject !== 'rest').reduce((a, x) => a + toMin(x.end) - toMin(x.start), 0);
+      h += `<tr class="dayhead ${d === t ? 'today' : ''}"><td colspan="7">${fmtDate(d)}${d === t ? '　今日' : ''}` +
+        tg.map(x => `<span class="etag" style="background:${x.color}">${esc(x.name)}</span>`).join('') +
+        (its.length ? `<span style="float:right;font-weight:600">勉強 ${fmtDur(dayTotal)}</span>` : '') + `</td></tr>`;
+      for (const i of its) {
+        const s = subj(i.subject), st = toMin(i.start), en = toMin(i.end);
+        const isNow = i.date === t && st <= nm && nm < en;
+        h += `<tr class="click ${isNow ? 'nowrow' : ''} ${i.done ? 'donerow' : ''}" data-id="${i.id}">
+          <td class="t">${i.start}〜${i.end}</td><td class="t">${en - st}</td>
+          <td><span class="chip"><span class="dot" style="background:${s.color}"></span>${esc(s.name)}</span></td>
+          <td>${esc(i.title)}</td><td>${esc(i.place)}</td><td>${esc(i.memo)}</td>
+          <td><input type="checkbox" class="chk" style="width:22px;height:22px" data-done="${i.id}" ${i.done ? 'checked' : ''}></td></tr>`;
       }
-      const s = subj(i.subject), st = toMin(i.start), en = toMin(i.end);
-      const isNow = i.date === t && st <= nm && nm < en;
-      h += `<tr class="click ${isNow ? 'nowrow' : ''} ${i.done ? 'donerow' : ''}" data-id="${i.id}">
-        <td class="t">${i.start}〜${i.end}</td><td class="t">${en - st}</td>
-        <td><span class="chip"><span class="dot" style="background:${s.color}"></span>${esc(s.name)}</span></td>
-        <td>${esc(i.title)}</td><td>${esc(i.place)}</td><td>${esc(i.memo)}</td>
-        <td><input type="checkbox" class="chk" style="width:22px;height:22px" data-done="${i.id}" ${i.done ? 'checked' : ''}></td></tr>`;
     }
     h += `</tbody></table></div>`;
   }
@@ -713,6 +781,15 @@ function renderSettings() {
     S.exams.map((e, k) => `<div class="srow"><input type="text" value="${esc(e.name)}" data-exname="${k}">
       <input type="date" value="${e.date}" data-exdate="${k}"></div>`).join('') +
     `<p class="muted">初期値：共通テスト 2027/1/16・17、一橋 前期二次 2027/2/25・26。変更があれば直してください。</p></div>`;
+
+  h += `<div class="card"><div class="row"><div class="h2" style="margin:0">学校の行事</div><div class="sp"></div><button class="btn sm" id="addEv">＋ 行事を追加</button></div>` +
+    [...S.events].sort((a, b) => a.date.localeCompare(b.date)).map(e => `<div class="srow" style="flex-wrap:wrap">
+      <span class="dot" style="background:${evColor(e)}"></span>
+      <input type="text" value="${esc(e.name)}" data-evname="${e.id}" style="min-width:120px">
+      <input type="date" value="${e.date}" data-evdate="${e.id}">〜<input type="date" value="${e.end || e.date}" data-evend="${e.id}">
+      <select data-evkind="${e.id}" class="btn sm">${Object.entries(EV_KINDS).map(([k, v]) => `<option value="${k}" ${e.kind === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      <button class="btn sm dang" data-evdel="${e.id}">削除</button></div>`).join('') +
+    `<p class="muted">1日だけの行事は、終わりの日を始まりと同じ日にしてください。</p></div>`;
 
   h += `<div class="card"><div class="row"><div class="h2" style="margin:0">科目と色</div><div class="sp"></div><button class="btn sm" id="addSubj">＋ 科目を追加</button></div>` +
     S.subjects.map(s => `<div class="srow"><input type="color" value="${s.color}" data-scolor="${s.id}">
@@ -734,6 +811,16 @@ function renderSettings() {
     if (!confirm(`「${subj(id).name}」を削除しますか？${n ? `\n（この科目の予定 ${n}件は残り、科目名が「削除した科目」になります）` : ''}`)) return;
     S.subjects = S.subjects.filter(s => s.id !== id); save(); render();
   });
+  const ev = id => S.events.find(e => e.id === id);
+  document.querySelectorAll('[data-evname]').forEach(i => i.onchange = () => { ev(i.dataset.evname).name = i.value || '行事'; save(); });
+  document.querySelectorAll('[data-evdate]').forEach(i => i.onchange = () => { const e = ev(i.dataset.evdate); if (!i.value) return; e.date = i.value; if ((e.end || '') < e.date) e.end = e.date; save(); render(); });
+  document.querySelectorAll('[data-evend]').forEach(i => i.onchange = () => { const e = ev(i.dataset.evend); if (!i.value) return; e.end = i.value < e.date ? e.date : i.value; save(); render(); });
+  document.querySelectorAll('[data-evkind]').forEach(i => i.onchange = () => { ev(i.dataset.evkind).kind = i.value; save(); render(); });
+  document.querySelectorAll('[data-evdel]').forEach(b => b.onclick = () => {
+    const e = ev(b.dataset.evdel); if (!confirm(`「${e.name}」を削除しますか？`)) return;
+    S.events = S.events.filter(x => x !== e); save(); render();
+  });
+  $('#addEv').onclick = () => { S.events.push({ id: uid(), date: today(), end: today(), name: '新しい行事', kind: 'school' }); save(); render(); };
   $('#addSubj').onclick = () => {
     const palette = ['#e0584f', '#d98c2b', '#3b7dd8', '#2f9e6e', '#8a5cd1', '#1aa3a3', '#c2478f', '#5b8c2a'];
     S.subjects.push({ id: uid(), name: '新しい科目', color: palette[S.subjects.length % palette.length] }); save(); render();
@@ -742,7 +829,7 @@ function renderSettings() {
   $('#imp').onclick = () => $('#importFile').click();
   $('#wipe').onclick = () => {
     if (!confirm('すべての予定と設定を消して初期状態に戻します。元に戻せません。よろしいですか？')) return;
-    S = DEFAULT(); save(); render(); toast('初期状態に戻しました');
+    S = DEFAULT(); normalize(); save(); render(); toast('初期状態に戻しました');
   };
 }
 function exportData() {
@@ -761,7 +848,7 @@ $('#importFile').onchange = e => {
       const d = JSON.parse(r.result);
       if (!Array.isArray(d.items) || !Array.isArray(d.subjects)) throw 0;
       if (!confirm(`予定 ${d.items.length}件を読み込みます。今のデータは置き換わります。よろしいですか？`)) return;
-      S = d; if (!S.exams) S.exams = DEFAULT().exams; save(); render(); toast('読み込みました');
+      S = d; normalize(); save(); render(); toast('読み込みました');
     } catch (err) { toast('読み込めないファイルです'); }
     e.target.value = '';
   };
