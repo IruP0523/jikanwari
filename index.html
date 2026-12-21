@@ -489,7 +489,7 @@ function lanes(items) {
 function renderBoard() {
   const old = $('#board'), keep = old ? { l: old.scrollLeft, t: old.scrollTop } : null;
   const ppm = S.ui.ppm, cw = colW(), dates = boardDates(), T = today(), nm = nowMin();
-  let t0 = 5 * 60; for (const i of S.items) t0 = Math.min(t0, Math.floor(toMin(i.start) / 60) * 60);
+  const t0 = 0; // 0:00〜24:00 の24時間表示
   const H = (24 * 60 - t0) * ppm;
   G = { ppm, cw, dates, t0 };
 
