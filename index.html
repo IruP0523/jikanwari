@@ -356,6 +356,7 @@ function load() {
   if (!S || !Array.isArray(S.items)) S = DEFAULT();
   normalize();
 }
+function normalizeQuiet() { const t = scheduleSync; scheduleSync = () => {}; try { normalize(); } finally { scheduleSync = t; } }
 function normalize() {
   if (!Array.isArray(S.exams)) S.exams = DEFAULT().exams;
   S.ui = Object.assign({ ppm: 1.6, pen: '', len: 30 }, S.ui || {});
@@ -449,9 +450,107 @@ function normalize() {
     S.seededEvents = 1; save();
   }
 }
-function save() {
+function saveLocal() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast('保存できませんでした（容量やプライベートモードを確認）'); }
+}
+function save() { stamp(); saveLocal(); scheduleSync(); }
+
+/* ========== ブラウザ間の同期（GitHub Gist） ========== */
+// 変わった予定に更新時刻を付け、消した予定を記録しておく（同期で合わせるため）
+const SYNC_KEY = 'juken-jikanwari-sync', SYNC_FILE = 'juken-jikanwari.json', KINDS = ['items', 'events', 'subjects'];
+let SNAP = null;
+const bare = x => { const { u, ...r } = x; return JSON.stringify(r); };
+function snapshot() {
+  const m = { exams: JSON.stringify(S.exams) };
+  for (const k of KINDS) for (const x of S[k] || []) m[k + ':' + x.id] = bare(x);
+  return m;
+}
+function stamp() {
+  if (!SNAP) { SNAP = snapshot(); return; }
+  const now = Date.now(), cur = { exams: JSON.stringify(S.exams) };
+  S.deleted = S.deleted || {};
+  for (const k of KINDS) for (const x of S[k] || []) {
+    const key = k + ':' + x.id, j = bare(x);
+    cur[key] = j; if (SNAP[key] !== j) x.u = now;
+  }
+  for (const key in SNAP) if (key !== 'exams' && !(key in cur)) S.deleted[key] = now;
+  if (SNAP.exams !== cur.exams) S.examsU = now;
+  SNAP = cur;
+}
+function mergeState(L, Rm) {
+  const del = { ...(Rm.deleted || {}) };
+  for (const [k, v] of Object.entries(L.deleted || {})) del[k] = Math.max(del[k] || 0, v);
+  const out = { ...Rm, ...L, deleted: del };
+  for (const k of KINDS) {
+    const m = new Map();
+    for (const x of [...(Rm[k] || []), ...(L[k] || [])]) { const o = m.get(x.id); if (!o || (x.u || 0) >= (o.u || 0)) m.set(x.id, x); }
+    out[k] = [...m.values()].filter(x => !(del[k + ':' + x.id] >= (x.u || 0)));
+  }
+  if ((Rm.examsU || 0) > (L.examsU || 0)) { out.exams = Rm.exams; out.examsU = Rm.examsU; }
+  for (const key of Object.keys(Rm)) if (key.startsWith('seeded')) out[key] = L[key] || Rm[key];
+  out.ui = L.ui;
+  return out;
+}
+const syncConf = () => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) { return {}; } };
+const saveConf = c => localStorage.setItem(SYNC_KEY, JSON.stringify(c));
+const payload = st => JSON.stringify({ ...st, ui: undefined });
+let syncing = false, syncAgain = false, syncTimer = null, syncMsg = '';
+let scheduleSync = function () { if (!syncConf().token) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 2500); };
+function setSyncMsg(m) { syncMsg = m; const el = $('#syncStatus'); if (el) el.textContent = m; }
+async function syncNow(manual) {
+  const C = syncConf(); if (!C.token) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; setSyncMsg('同期中…');
+  const H = { Authorization: 'Bearer ' + C.token, Accept: 'application/vnd.github+json' };
+  const api = async (url, opt = {}) => {
+    const r = await fetch('https://api.github.com' + url, { ...opt, headers: { ...H, ...(opt.body ? { 'Content-Type': 'application/json' } : {}) }, cache: 'no-store' });
+    if (r.status === 401) throw new Error('トークンが正しくないか、期限が切れています');
+    if (r.status === 403 || r.status === 404) { const e = new Error(r.status === 404 ? 'not found' : 'トークンに gist の権限がありません'); e.status = r.status; throw e; }
+    if (!r.ok) throw new Error('GitHub エラー ' + r.status);
+    return r.json();
+  };
+  try {
+    if (!C.gistId) {
+      for (let page = 1; page <= 10 && !C.gistId; page++) {
+        const gs = await api(`/gists?per_page=100&page=${page}`);
+        const g = gs.find(g => g.files && g.files[SYNC_FILE]); if (g) C.gistId = g.id;
+        if (gs.length < 100) break;
+      }
+      if (!C.gistId) {
+        const g = await api('/gists', { method: 'POST', body: JSON.stringify({ description: '受験時間割の同期データ', public: false, files: { [SYNC_FILE]: { content: payload(S) } } }) });
+        C.gistId = g.id; C.joined = true; C.last = Date.now(); saveConf(C);
+        setSyncMsg('同期を始めました（このブラウザのデータを保存しました）'); if (manual) toast('同期を始めました');
+        return;
+      }
+      saveConf(C);
+    }
+    let g;
+    try { g = await api('/gists/' + C.gistId); }
+    catch (e) { if (e.status === 404) { C.gistId = ''; saveConf(C); throw new Error('同期データが見つかりません。もう一度「今すぐ同期」を押してください'); } throw e; }
+    const f = g.files[SYNC_FILE]; if (!f) throw new Error('同期データの形式が違います');
+    const text = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+    const remote = JSON.parse(text);
+    let M;
+    if (!C.joined) {
+      M = confirm('ほかのブラウザで保存した同期データが見つかりました。\n\nOK：同期データに置き換える（おすすめ）\nキャンセル：このブラウザの予定と合わせる（同じ予定が2つずつになることがあります）')
+        ? { ...remote, ui: S.ui } : mergeState(S, remote);
+      C.joined = true;
+    } else M = mergeState(S, remote);
+    S = M; normalizeQuiet(); saveLocal(); SNAP = snapshot();
+    const out = payload(S);
+    if (out !== payload(remote)) await api('/gists/' + C.gistId, { method: 'PATCH', body: JSON.stringify({ files: { [SYNC_FILE]: { content: out } } }) });
+    C.last = Date.now(); saveConf(C);
+    const d = new Date(C.last);
+    setSyncMsg(`最終同期 ${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`);
+    if (manual) toast('同期しました');
+    if (!drag && !document.querySelector('.modal.show') && !$('#peek').classList.contains('show') && tab !== 'settings') render();
+  } catch (e) {
+    setSyncMsg('同期できませんでした：' + (e.message || e)); if (manual) toast('同期できませんでした');
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; scheduleSync(); }
+  }
 }
 const EV_KINDS = {
   ceremony: { name: '式・登校日', color: '#3b7dd8' },
@@ -996,6 +1095,22 @@ function renderSettings() {
       <button class="btn sm dang" data-sdel="${s.id}">削除</button></div>`).join('') +
     `<p class="muted">「よく使う」にチェックした付箋はボードの上の列に並びます。チェックのないものは「その他 ▾」から選べます。</p></div>`;
 
+  const C = syncConf();
+  h += `<div class="card"><div class="h2">ブラウザ間の同期</div>` + (C.token ? `
+    <p class="muted">GitHub（Gist）を通して、同じトークンを入れたブラウザ同士で予定・行事・付箋の種類が自動で同期されます。</p>
+    <p id="syncStatus" style="font-weight:700">${esc(syncMsg || (C.last ? '同期済み' : 'まだ同期していません'))}</p>
+    <div class="row"><button class="btn pri" id="syncBtn">今すぐ同期</button><div class="sp"></div><button class="btn dang" id="syncOff">このブラウザの同期をやめる</button></div>` : `
+    <p class="muted">iPadのSafari、ホーム画面のアプリ、iPhoneなど、別々のブラウザで同じ予定を使えるようにします。データはあなたのGitHubの非公開のGist（secret gist）に保存されます。</p>
+    <ol class="muted" style="padding-left:20px;line-height:1.7">
+      <li><a href="https://github.com/settings/tokens/new?scopes=gist&description=%E5%8F%97%E9%A8%93%E6%99%82%E9%96%93%E5%89%B2" target="_blank" rel="noopener">GitHubのトークン作成ページ</a>を開く（ログインが必要）</li>
+      <li>「gist」にだけチェックが入っていることを確認し、Expiration（期限）を選んで一番下の「Generate token」を押す</li>
+      <li>表示された <b>ghp_</b> で始まる文字列をコピーして、下に貼り付ける</li>
+      <li>ほかのブラウザでも、同じトークンを貼り付けて「同期を始める」を押す</li>
+    </ol>
+    <div class="field"><input type="password" id="syncToken" placeholder="ghp_ で始まるトークン" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="row"><div class="sp"></div><button class="btn pri" id="syncStart">同期を始める</button></div>
+    <p class="muted">トークンはこのブラウザの中にだけ保存され、チャットや他の人には送られません。トークンは人に見せないでください。</p>`) + `</div>`;
+
   h += `<div class="card"><div class="h2">データ</div>
     <p class="muted">データはこの端末のブラウザ内に保存されます（GitHubには送られません）。機種変更や別の端末で使うときはバックアップを使ってください。</p>
     <div class="row"><button class="btn" id="exp">バックアップを書き出す</button><button class="btn" id="imp">バックアップを読み込む</button>
@@ -1028,6 +1143,16 @@ function renderSettings() {
     S.subjects.push({ id: uid(), name: '新しい科目', color: palette[S.subjects.length % palette.length] }); save(); render();
   };
   $('#exp').onclick = exportData;
+  if ($('#syncBtn')) $('#syncBtn').onclick = () => syncNow(true);
+  if ($('#syncOff')) $('#syncOff').onclick = () => {
+    if (!confirm('このブラウザの同期をやめます（予定は消えません）。よろしいですか？')) return;
+    localStorage.removeItem(SYNC_KEY); syncMsg = ''; render();
+  };
+  if ($('#syncStart')) $('#syncStart').onclick = async () => {
+    const t = $('#syncToken').value.trim();
+    if (!/^(ghp_|github_pat_|gho_)/.test(t)) return toast('ghp_ で始まるトークンを貼り付けてください');
+    saveConf({ token: t }); render(); await syncNow(true); render();
+  };
   $('#imp').onclick = () => $('#importFile').click();
   $('#wipe').onclick = () => {
     if (!confirm('すべての予定と設定を消して初期状態に戻します。元に戻せません。よろしいですか？')) return;
@@ -1191,10 +1316,15 @@ setInterval(() => {
   if (today() !== lastDay) { if (cur === lastDay) cur = today(); lastDay = today(); }
   render();
 }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !drag && !document.querySelector('.modal.show')) render(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (!drag && !document.querySelector('.modal.show')) render();
+  syncNow(false);
+});
+setInterval(() => { if (!document.hidden) syncNow(false); }, 120000);
 let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (tab === 'board' && !drag) render(); }, 200); });
 
-load(); render();
+load(); SNAP = snapshot(); render(); syncNow(false);
 </script>
 </body>
 </html>
