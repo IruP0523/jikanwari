@@ -142,6 +142,46 @@ tr.click{cursor:pointer}
 .srow input[type=text]{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .srow input[type=color]{width:40px;height:36px;border:0;padding:0;background:none}
 .srow input[type=date]{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+/* ホワイトボード */
+body.boardmode .cd{padding:4px 10px}
+body.boardmode .cd .d{font-size:18px}
+body.boardmode .countdowns{margin-top:6px}
+.boardbar{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch}
+.pen{flex:none;border:2px solid transparent;border-radius:6px 6px 10px 10px;padding:7px 11px;font-size:13px;font-weight:800;color:#1d2430;
+  box-shadow:0 2px 3px rgba(0,0,0,.18);transition:transform .12s}
+.pen.on{border-color:#1d2430;transform:translateY(-3px) rotate(-2deg);box-shadow:0 6px 10px rgba(0,0,0,.25)}
+.boardbar select{flex:none;padding:7px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.boardbar .btn{flex:none;padding:7px 11px}
+.bhint{font-size:12px;color:var(--sub);margin:-2px 2px 8px}
+.board{position:relative;overflow:auto;background:#fbfbf7;border-radius:14px;border:6px solid #d9dde3;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-overflow-scrolling:touch;color:#1d2430}
+.bhead{position:sticky;top:0;z-index:8;display:flex;background:rgba(251,251,247,.96);border-bottom:1px solid #dcdcd6}
+.corner{position:sticky;left:0;z-index:9;background:#fbfbf7;flex:none}
+.dh{flex:none;text-align:center;font-weight:800;font-size:13px;padding:7px 0 6px;border-left:1px dashed #e2e2dc;white-space:nowrap;overflow:hidden}
+.dh.today{color:#fff;background:#2e6bd6;border-radius:0 0 10px 10px}
+.dh.exam{color:#b42318}
+.dh .w0{color:#d64545}.dh .w6{color:#2e6bd6}
+.dh.today .w0,.dh.today .w6{color:#fff}
+.bbody{display:flex;position:relative}
+.axis{position:sticky;left:0;z-index:7;flex:none;background:rgba(251,251,247,.96);border-right:1px solid #dcdcd6}
+.axis span{position:absolute;right:6px;font-size:11px;color:#8a8f98;font-variant-numeric:tabular-nums;font-weight:600}
+.col{flex:none;position:relative;border-left:1px dashed #e2e2dc;cursor:copy}
+.col.today{background-color:rgba(46,107,214,.05)}
+.col.exam{background-color:rgba(214,69,69,.06)}
+.col.wk{background-color:rgba(0,0,0,.015)}
+.note{position:absolute;border-radius:2px 2px 7px 7px;padding:6px 6px 4px;font-size:12px;color:#1d2430;overflow:hidden;
+  box-shadow:0 2px 4px rgba(0,0,0,.2),0 0 0 .5px rgba(0,0,0,.06);touch-action:manipulation;cursor:grab;z-index:2}
+.note .tape{position:absolute;top:0;left:0;right:0;height:5px}
+.note b{display:block;font-size:13px;line-height:1.2}
+.note .tm{font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}
+.note .tt{font-size:12px;line-height:1.25;word-break:break-word;margin-top:1px}
+.note.tiny{padding:4px 6px 0}.note.tiny b{display:inline;font-size:11px}
+.note.done{opacity:.45}.note.done b::after{content:' ✓'}
+.note.drag{z-index:30;box-shadow:0 14px 26px rgba(0,0,0,.32);cursor:grabbing;opacity:.96}
+.note .rz{position:absolute;left:0;right:0;bottom:0;height:14px;touch-action:none;cursor:ns-resize}
+.note .rz::after{content:'';position:absolute;left:50%;bottom:3px;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:rgba(0,0,0,.28)}
+.nowline{position:absolute;left:0;right:0;height:2px;background:#e5484d;z-index:6;pointer-events:none}
+.nowline::before{content:'';position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:#e5484d}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;
   padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
 .toast.show{opacity:.92}
@@ -160,7 +200,8 @@ tr.click{cursor:pointer}
 <button class="fab" id="fab" aria-label="予定を追加">＋</button>
 
 <nav class="tabs">
-  <button data-tab="day" class="on"><span class="ic">🕒</span>今日</button>
+  <button data-tab="board" class="on"><span class="ic">🗒️</span>ボード</button>
+  <button data-tab="day"><span class="ic">🕒</span>今日</button>
   <button data-tab="list"><span class="ic">📋</span>一覧表</button>
   <button data-tab="settings"><span class="ic">⚙️</span>設定</button>
 </nav>
@@ -265,6 +306,7 @@ let S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
   if (!S || !Array.isArray(S.items)) S = DEFAULT();
+  S.ui = Object.assign({ ppm: 1.6, pen: '', len: 30 }, S.ui || {});
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -275,7 +317,7 @@ const itemsOn = d => S.items.filter(i => i.date === d).sort((a, b) => toMin(a.st
 const examOn = d => S.exams.find(e => { const n = daysBetween(e.date, d); return n >= 0 && n < (e.days || 1); });
 
 /* ========== 状態 ========== */
-let tab = 'day', cur = today(), listRange = 'week', listSubj = 'all';
+let tab = 'board', cur = today(), listRange = 'week', listSubj = 'all';
 
 /* ========== ヘッダー ========== */
 function renderHeader() {
@@ -393,6 +435,184 @@ function addSample() {
   for (const [s, e, sb, t, m] of plan) S.items.push({ id: uid(), date: d, start: s, end: e, subject: sb, title: t, place: '自宅', memo: m, done: false });
   save(); render(); toast('例の時間割を入れました。タップで編集できます');
 }
+
+/* ========== ホワイトボード ========== */
+const AXIS_W = 46, MAX_END = 23 * 60 + 59, ZOOMS = [0.8, 1.2, 1.6, 2.2, 3];
+let G = null;          // 今のボードの寸法
+let drag = null;       // ドラッグ中の付箋
+const tint = (hex, a) => {
+  const n = parseInt(hex.slice(1), 16), m = c => Math.round(c + (255 - c) * a);
+  return `rgb(${m(n >> 16 & 255)},${m(n >> 8 & 255)},${m(n & 255)})`;
+};
+const hash = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const colW = () => clamp(Math.floor((innerWidth - 90) / (innerWidth >= 700 ? 4 : 2)), 140, 230);
+
+function boardDates() {
+  const t = today();
+  let from = addDays(t, -3), to = addDays(t, 13);
+  for (const e of S.exams) { const end = addDays(e.date, (e.days || 1) - 1); if (end > to) to = end; }
+  for (const i of S.items) { if (i.date < from) from = i.date; if (i.date > to) to = i.date; }
+  if (daysBetween(from, to) > 180) { from = addDays(t, -14); to = addDays(t, 165); }
+  const ds = []; for (let d = from; d <= to; d = addDays(d, 1)) ds.push(d);
+  return ds;
+}
+// 重なった付箋を横に並べる
+function lanes(items) {
+  const out = []; let grp = [], grpEnd = -1, ends = [];
+  const flush = () => { grp.forEach(g => g.n = ends.length); grp = []; ends = []; };
+  for (const it of items) {
+    const s = toMin(it.start), e = toMin(it.end);
+    if (grp.length && s >= grpEnd) { flush(); grpEnd = -1; }
+    let k = ends.findIndex(x => x <= s);
+    if (k < 0) { k = ends.length; ends.push(e); } else ends[k] = e;
+    const o = { it, lane: k }; grp.push(o); out.push(o); grpEnd = Math.max(grpEnd, e);
+  }
+  flush(); return out;
+}
+
+function renderBoard() {
+  const old = $('#board'), keep = old ? { l: old.scrollLeft, t: old.scrollTop } : null;
+  const ppm = S.ui.ppm, cw = colW(), dates = boardDates(), T = today(), nm = nowMin();
+  let t0 = 5 * 60; for (const i of S.items) t0 = Math.min(t0, Math.floor(toMin(i.start) / 60) * 60);
+  const H = (24 * 60 - t0) * ppm;
+  G = { ppm, cw, dates, t0 };
+
+  let h = `<div class="boardbar">
+    <button class="pen ${S.ui.pen ? '' : 'on'}" data-pen="" style="background:#fff">✋ 入力画面</button>` +
+    S.subjects.map(s => `<button class="pen ${S.ui.pen === s.id ? 'on' : ''}" data-pen="${s.id}" style="background:${tint(s.color, .62)};border-top:5px solid ${s.color}">${esc(s.name)}</button>`).join('') +
+    `<select id="penLen">${[10, 15, 20, 30, 45, 60, 90, 120].map(m => `<option value="${m}" ${S.ui.len === m ? 'selected' : ''}>${fmtDur(m)}</option>`).join('')}</select>
+    <button class="btn" id="zOut">－</button><button class="btn" id="zIn">＋</button><button class="btn" id="goNow">今へ</button></div>
+    <div class="bhint">${S.ui.pen ? `「${esc(subj(S.ui.pen).name)}」の付箋を選択中：ボードをタップすると ${fmtDur(S.ui.len)} の付箋が貼れます` : 'ボードをタップすると予定の入力画面が開きます。上の科目を選ぶとタップだけで付箋が貼れます'}。長押しで移動、付箋の下の端で長さを変えられます。</div>`;
+
+  h += `<div class="board" id="board"><div style="width:${AXIS_W + dates.length * cw}px">`;
+  h += `<div class="bhead"><div class="corner" style="width:${AXIS_W}px"></div>` + dates.map(d => {
+    const ex = examOn(d), wd = parseYmd(d).getDay();
+    return `<div class="dh ${d === T ? 'today' : ''} ${ex ? 'exam' : ''}" style="width:${cw}px">${ex ? '🎯' : ''}${parseYmd(d).getMonth() + 1}/${parseYmd(d).getDate()}<span class="w${wd}">(${WD[wd]})</span></div>`;
+  }).join('') + `</div>`;
+
+  h += `<div class="bbody" style="height:${H}px"><div class="axis" style="width:${AXIS_W}px;height:${H}px">`;
+  for (let m = t0; m < 24 * 60; m += 60) h += `<span style="top:${(m - t0) * ppm + 2}px">${m / 60}:00</span>`;
+  h += `</div>`;
+  const bg = `background-image:linear-gradient(to bottom,rgba(0,0,0,.13) 1px,transparent 1px),linear-gradient(to bottom,rgba(0,0,0,.045) 1px,transparent 1px);background-size:100% ${60 * ppm}px,100% ${15 * ppm}px`;
+  for (const d of dates) {
+    const wd = parseYmd(d).getDay();
+    h += `<div class="col ${d === T ? 'today' : ''} ${examOn(d) ? 'exam' : ''} ${wd === 0 || wd === 6 ? 'wk' : ''}" data-date="${d}" style="width:${cw}px;height:${H}px;${bg}">`;
+    for (const { it, lane, n } of lanes(itemsOn(d))) {
+      const s = toMin(it.start), e = toMin(it.end), sb = subj(it.subject);
+      const ht = Math.max((e - s) * ppm, 14), w = (cw - 8) / n;
+      const rot = ((hash(it.id) % 5) - 2) * 0.45;
+      const tiny = ht < 40;
+      h += `<div class="note ${tiny ? 'tiny' : ''} ${it.done ? 'done' : ''}" data-nid="${it.id}" style="top:${(s - t0) * ppm + 1}px;height:${ht - 2}px;left:${4 + lane * w}px;width:${w - 4}px;background:${tint(sb.color, .66)};transform:rotate(${rot}deg)">
+        <div class="tape" style="background:${sb.color}"></div>` +
+        (tiny ? `<b>${esc(sb.name)}</b> <span class="tm">${it.start}</span>`
+              : `<b>${esc(sb.name)}</b><div class="tm">${it.start}–${it.end}</div>${it.title ? `<div class="tt">${esc(it.title)}</div>` : ''}`) +
+        `<div class="rz"></div></div>`;
+    }
+    if (d === T && nm >= t0) h += `<div class="nowline" style="top:${(nm - t0) * ppm}px"></div>`;
+    h += `</div>`;
+  }
+  h += `</div></div></div>`;
+  $('#main').innerHTML = h;
+
+  sizeBoard();
+  const b = $('#board');
+  if (keep) { b.scrollLeft = keep.l; b.scrollTop = keep.t; } else scrollToNow(false);
+
+  document.querySelectorAll('[data-pen]').forEach(p => p.onclick = () => { S.ui.pen = p.dataset.pen; save(); render(); });
+  $('#penLen').onchange = e => { S.ui.len = +e.target.value; save(); render(); };
+  $('#zIn').onclick = () => zoom(1); $('#zOut').onclick = () => zoom(-1);
+  $('#goNow').onclick = () => scrollToNow(true);
+  document.querySelectorAll('.col').forEach(c => c.onclick = e => { if (!e.target.closest('.note')) tapBoard(c, e.clientY); });
+  document.querySelectorAll('.note').forEach(n => {
+    n.addEventListener('mousedown', e => { if (e.button === 0) startDrag(n, e.clientX, e.clientY, e.target.classList.contains('rz'), true); });
+    n.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0], rz = e.target.classList.contains('rz');
+      startDrag(n, t.clientX, t.clientY, rz, rz);
+    }, { passive: true });
+  });
+}
+function sizeBoard() {
+  const b = $('#board'); if (!b) return;
+  b.style.height = Math.max(320, innerHeight - b.getBoundingClientRect().top - document.querySelector('nav.tabs').offsetHeight - 12) + 'px';
+}
+function scrollToNow(smooth) {
+  const b = $('#board'); if (!b || !G) return;
+  const i = Math.max(0, G.dates.indexOf(today()));
+  b.scrollTo({ left: Math.max(0, i * G.cw - G.cw * 0.25), top: Math.max(0, (nowMin() - 60 - G.t0) * G.ppm), behavior: smooth ? 'smooth' : 'auto' });
+}
+function zoom(dir) {
+  const b = $('#board'), k = ZOOMS.indexOf(S.ui.ppm);
+  const nk = clamp((k < 0 ? 2 : k) + dir, 0, ZOOMS.length - 1);
+  const center = (b.scrollTop + b.clientHeight / 2) / G.ppm;
+  S.ui.ppm = ZOOMS[nk]; save(); render();
+  const nb = $('#board'); nb.scrollTop = center * S.ui.ppm - nb.clientHeight / 2;
+}
+function tapBoard(col, y) {
+  const d = col.dataset.date, r = col.getBoundingClientRect();
+  const snap = G.ppm >= 2 ? 5 : 15;
+  let m = G.t0 + Math.floor((y - r.top) / G.ppm / snap) * snap;
+  // すぐ前の付箋の終わりに近ければ、そこにくっつける
+  const prev = itemsOn(d).map(i => toMin(i.end)).filter(e => e <= m + snap && e > m - snap * 2).pop();
+  if (prev !== undefined) m = prev;
+  m = clamp(m, 0, MAX_END - 5);
+  const end = Math.min(m + S.ui.len, MAX_END);
+  if (!S.ui.pen) { cur = d; openEdit(null, { date: d, start: hm(m), end: hm(end) }); return; }
+  const it = { id: uid(), date: d, start: hm(m), end: hm(end), subject: S.ui.pen, title: '', place: '', memo: '', done: false };
+  S.items.push(it); save(); render();
+  toast(`${subj(it.subject).name} ${it.start}〜${it.end} を貼りました`);
+}
+
+function startDrag(n, x, y, resize, now) {
+  const it = S.items.find(i => i.id === n.dataset.nid); if (!it) return;
+  drag = { n, it, resize, x0: x, y0: y, active: false, moved: false, cancel: false,
+    s0: toMin(it.start), e0: toMin(it.end), d0: it.date, ns: toMin(it.start), ne: toMin(it.end), nd: it.date, rot: n.style.transform };
+  if (now) liftNote(); else drag.timer = setTimeout(liftNote, 330);
+}
+function liftNote() {
+  if (!drag || drag.cancel) return;
+  drag.active = true; drag.n.classList.add('drag'); drag.n.style.transform = 'scale(1.04)';
+  if (navigator.vibrate) navigator.vibrate(12);
+}
+function moveDrag(x, y) {
+  const d = drag, dx = x - d.x0, dy = y - d.y0;
+  if (!d.active) { if (Math.hypot(dx, dy) > 8) { d.cancel = true; clearTimeout(d.timer); } return false; }
+  if (Math.hypot(dx, dy) > 4) d.moved = true;
+  const dm = Math.round(dy / G.ppm / 5) * 5;
+  if (d.resize) {
+    d.ne = clamp(d.e0 + dm, d.s0 + 5, MAX_END);
+    d.n.style.height = ((d.ne - d.s0) * G.ppm - 2) + 'px';
+  } else {
+    const len = d.e0 - d.s0;
+    d.ns = clamp(d.s0 + dm, 0, MAX_END - len); d.ne = d.ns + len;
+    const i0 = G.dates.indexOf(d.d0), i = clamp(i0 + Math.round(dx / G.cw), 0, G.dates.length - 1);
+    d.nd = G.dates[i];
+    d.n.style.transform = `translate(${(i - i0) * G.cw}px,${(d.ns - d.s0) * G.ppm}px) scale(1.04)`;
+  }
+  const tm = d.n.querySelector('.tm');
+  if (tm) tm.textContent = `${d.nd !== d.d0 ? fmtDate(d.nd) + ' ' : ''}${hm(d.ns)}–${hm(d.ne)}`;
+  return true;
+}
+function endDrag() {
+  const d = drag; drag = null; clearTimeout(d.timer);
+  if (d.active && d.moved) {
+    d.it.date = d.nd; d.it.start = hm(d.ns); d.it.end = hm(d.ne);
+    save(); render(); toast(`${fmtDate(d.nd)} ${d.it.start}〜${d.it.end} に変更しました`);
+    return 'dragged';
+  }
+  d.n.classList.remove('drag'); d.n.style.transform = d.rot;
+  return (!d.cancel && !d.moved) ? 'tap' : 'none';
+}
+window.addEventListener('mousemove', e => { if (drag) moveDrag(e.clientX, e.clientY); });
+window.addEventListener('mouseup', () => { if (!drag) return; const id = drag.it.id; if (endDrag() === 'tap') openEdit(id); });
+document.addEventListener('touchmove', e => { if (drag && moveDrag(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchend', e => {
+  if (!drag) return; const id = drag.it.id, r = endDrag();
+  if (r !== 'none') e.preventDefault();
+  if (r === 'tap') openEdit(id);
+}, { passive: false });
+document.addEventListener('touchcancel', () => { if (drag) { drag.cancel = true; drag.moved = false; endDrag(); } });
 
 /* ========== 一覧表 ========== */
 function rangeDates() {
@@ -542,17 +762,17 @@ function updDur() {
   const s = $('#fStart').value, e = $('#fEnd').value;
   $('#fDur').textContent = s && e && toMin(e) > toMin(s) ? `長さ：${fmtDur(toMin(e) - toMin(s))}` : '';
 }
-function openEdit(id) {
+function openEdit(id, pre) {
   editing = id ? S.items.find(i => i.id === id) : null;
   const items = itemsOn(cur);
   const lastEnd = items.length ? items[items.length - 1].end : '09:00';
-  const st = editing ? editing.start : lastEnd;
-  const en = editing ? editing.end : hm(Math.min(toMin(st) + 60, 23 * 60 + 59));
+  const st = editing ? editing.start : pre ? pre.start : lastEnd;
+  const en = editing ? editing.end : pre ? pre.end : hm(Math.min(toMin(st) + 60, 23 * 60 + 59));
   $('#editTitle').textContent = editing ? '予定を編集' : '予定を追加';
-  $('#fDate').value = editing ? editing.date : cur;
+  $('#fDate').value = editing ? editing.date : pre ? pre.date : cur;
   $('#fStart').value = st; $('#fEnd').value = en;
   $('#fTitle').value = editing?.title || ''; $('#fPlace').value = editing?.place || ''; $('#fMemo').value = editing?.memo || '';
-  selSubj = editing ? editing.subject : (S.subjects[0]?.id || null);
+  selSubj = editing ? editing.subject : (S.ui.pen || S.subjects[0]?.id || null);
   drawSubjChips();
   $('#repeatBox').style.display = editing ? 'none' : '';
   $('#fRepeat').value = 'none'; $('#repeatOpts').style.display = 'none';
@@ -644,19 +864,22 @@ document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
 $('#fab').onclick = () => openEdit(null);
 
 function render() {
+  document.body.classList.toggle('boardmode', tab === 'board');
   renderHeader();
   $('#fab').style.display = tab === 'settings' ? 'none' : '';
-  if (tab === 'day') renderDay(); else if (tab === 'list') renderList(); else renderSettings();
+  if (tab === 'board') renderBoard();
+  else if (tab === 'day') renderDay(); else if (tab === 'list') renderList(); else renderSettings();
 }
 
 // 1分ごとに「いま」の表示を更新（入力中は更新しない）
 let lastDay = today();
 setInterval(() => {
-  if (document.querySelector('.modal.show') || tab === 'settings') { renderHeader(); return; }
+  if (drag || document.querySelector('.modal.show') || tab === 'settings') { renderHeader(); return; }
   if (today() !== lastDay) { if (cur === lastDay) cur = today(); lastDay = today(); }
   render();
 }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('.modal.show')) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !drag && !document.querySelector('.modal.show')) render(); });
+let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (tab === 'board' && !drag) render(); }, 200); });
 
 load(); render();
 </script>
