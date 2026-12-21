@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="受験時間割">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>受験時間割</title>
+<style>
+:root{
+  --bg:#f4f6f9;--card:#fff;--text:#1d2430;--sub:#667085;--line:#e3e7ee;
+  --accent:#1f3a5f;--accent2:#2e6bd6;--now:#fff7e0;--nowline:#f0a500;--danger:#d64545;
+  --radius:14px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#12161d;--card:#1c222c;--text:#e8ecf2;--sub:#98a2b3;--line:#2c3440;
+  --accent:#9cc0ff;--accent2:#6ea0ff;--now:#2f2a18;--nowline:#f0b429;}
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+  -webkit-text-size-adjust:100%;}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom));}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+
+/* ヘッダー */
+header{background:var(--accent);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 12px}
+@media (prefers-color-scheme:dark){header{background:#1a2b45}}
+header .wrap{padding:0}
+.title{font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+.clock{font-variant-numeric:tabular-nums;font-size:15px;opacity:.9}
+.countdowns{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.cd{flex:1;min-width:150px;background:rgba(255,255,255,.14);border-radius:12px;padding:8px 12px}
+.cd .n{font-size:13px;opacity:.85}
+.cd .d{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.cd .d small{font-size:13px;font-weight:600;margin-left:2px}
+
+/* タブ */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
+  display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:20}
+nav.tabs button{flex:1;border:0;background:none;padding:10px 0 8px;font-size:12px;color:var(--sub);
+  display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button .ic{font-size:20px;line-height:1}
+nav.tabs button.on{color:var(--accent2);font-weight:700}
+
+/* 共通部品 */
+.card{background:var(--card);border-radius:var(--radius);border:1px solid var(--line);padding:12px 14px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px}
+.btn.pri{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:700}
+.btn.dang{color:var(--danger);border-color:var(--danger)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.muted{color:var(--sub);font-size:13px}
+.h2{font-size:17px;font-weight:700;margin:4px 0 10px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.empty{text-align:center;padding:30px 10px;color:var(--sub)}
+.fab{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;
+  border:0;background:var(--accent2);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:21}
+
+/* 日表示 */
+.daynav{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.daynav .date{font-size:20px;font-weight:800;flex:1;text-align:center}
+.daynav input[type=date]{position:absolute;opacity:0;pointer-events:none;width:0}
+.banner{border-radius:12px;padding:10px 14px;margin-bottom:10px;font-weight:700}
+.banner.exam{background:#ffe3e3;color:#9b1c1c}
+.banner.next{background:var(--card);border:1px solid var(--line)}
+@media (prefers-color-scheme:dark){.banner.exam{background:#4a1f1f;color:#ffc9c9}}
+.item{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:10px 12px;margin-bottom:8px;position:relative;overflow:hidden}
+.item .bar{width:6px;border-radius:4px;flex:none}
+.item .time{width:92px;flex:none;font-variant-numeric:tabular-nums}
+.item .time b{font-size:17px;display:block}
+.item .body{flex:1;min-width:0}
+.item .subj{font-weight:800;font-size:16px}
+.item .meta{font-size:13px;color:var(--sub);margin-top:2px;word-break:break-word}
+.item .memo{font-size:14px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.item.past{opacity:.55}
+.item.done .subj{text-decoration:line-through}
+.item.now{background:var(--now);border-color:var(--nowline);border-width:2px;opacity:1}
+.item .prog{position:absolute;left:0;bottom:0;height:4px;background:var(--nowline)}
+.badge{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:20px;background:var(--nowline);color:#222;margin-left:6px;vertical-align:2px}
+.chk{width:28px;height:28px;flex:none;align-self:center;accent-color:var(--accent2)}
+.gap{font-size:12px;color:var(--sub);text-align:center;margin:-2px 0 6px}
+
+/* 一覧表 */
+.tablewrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:620px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--card);font-size:12px;color:var(--sub);z-index:1}
+td.t{font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.dayhead td{background:var(--bg);font-weight:800;font-size:14px}
+tr.dayhead.today td{background:var(--accent2);color:#fff}
+tr.dayhead.exam td{background:#ffe3e3;color:#9b1c1c}
+@media (prefers-color-scheme:dark){tr.dayhead.exam td{background:#4a1f1f;color:#ffc9c9}}
+tr.nowrow td{background:var(--now)}
+tr.donerow td{color:var(--sub)}
+tr.click{cursor:pointer}
+.sumgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.sum{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card)}
+.sum .v{font-weight:800;font-size:16px;font-variant-numeric:tabular-nums}
+.meter{height:6px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.seg button{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:6px 12px;font-size:13px}
+.seg button.on{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:700}
+
+/* モーダル */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:50}
+.modal.show{display:flex}
+@media (min-width:700px){.modal{align-items:center}}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));
+  max-height:92vh;overflow:auto}
+@media (min-width:700px){.sheet{border-radius:18px}}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:13px;color:var(--sub);margin-bottom:4px;font-weight:600}
+.field input,.field select,.field textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+.field textarea{min-height:70px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wds{display:flex;gap:4px}
+.wds label{flex:1;text-align:center;border:1px solid var(--line);border-radius:8px;padding:6px 0;font-size:14px;color:var(--text);margin:0}
+.wds input{display:none}
+.wds input:checked+span{color:var(--accent2);font-weight:800}
+.wds label:has(input:checked){border-color:var(--accent2);background:rgba(46,107,214,.1)}
+.subjchips{display:flex;flex-wrap:wrap;gap:6px}
+.subjchips button{border:2px solid transparent;border-radius:20px;padding:6px 12px;font-size:14px;font-weight:700;color:#fff}
+.subjchips button.on{border-color:var(--text);box-shadow:0 0 0 2px var(--card) inset}
+.warn{color:var(--danger);font-size:13px;margin-bottom:10px;display:none}
+
+/* 設定 */
+.srow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:0}
+.srow input[type=text]{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.srow input[type=color]{width:40px;height:36px;border:0;padding:0;background:none}
+.srow input[type=date]{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;
+  padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
+.toast.show{opacity:.92}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="title"><span>📚 受験時間割</span><span class="clock" id="clock"></span></div>
+    <div class="countdowns" id="countdowns"></div>
+  </div>
+</header>
+
+<main class="wrap" id="main"></main>
+
+<button class="fab" id="fab" aria-label="予定を追加">＋</button>
+
+<nav class="tabs">
+  <button data-tab="day" class="on"><span class="ic">🕒</span>今日</button>
+  <button data-tab="list"><span class="ic">📋</span>一覧表</button>
+  <button data-tab="settings"><span class="ic">⚙️</span>設定</button>
+</nav>
+
+<!-- 予定の追加・編集 -->
+<div class="modal" id="editModal">
+  <div class="sheet">
+    <div class="row" style="margin-bottom:10px"><div class="h2" id="editTitle" style="margin:0">予定を追加</div><div class="sp"></div>
+      <button class="btn sm" data-close>閉じる</button></div>
+    <div class="field"><label>日付</label><input type="date" id="fDate"></div>
+    <div class="two">
+      <div class="field"><label>開始</label><input type="time" id="fStart" step="60"></div>
+      <div class="field"><label>終了</label><input type="time" id="fEnd" step="60"></div>
+    </div>
+    <div class="muted" id="fDur" style="margin:-4px 0 10px"></div>
+    <div class="field"><label>科目</label><div class="subjchips" id="fSubj"></div></div>
+    <div class="field"><label>内容（例：過去問2015 第3問）</label><input type="text" id="fTitle" placeholder="任意"></div>
+    <div class="field"><label>場所・教室</label><input type="text" id="fPlace" placeholder="例：自宅 / 塾 302教室"></div>
+    <div class="field"><label>メモ</label><textarea id="fMemo" placeholder="任意"></textarea></div>
+    <div id="repeatBox">
+      <div class="field"><label>くり返し</label>
+        <select id="fRepeat">
+          <option value="none">この日だけ</option>
+          <option value="daily">毎日</option>
+          <option value="weekly">曜日を指定</option>
+        </select>
+      </div>
+      <div id="repeatOpts" style="display:none">
+        <div class="field" id="wdField"><label>曜日</label><div class="wds" id="fWds"></div></div>
+        <div class="field"><label>いつまで</label><input type="date" id="fUntil"></div>
+      </div>
+    </div>
+    <div class="warn" id="fWarn"></div>
+    <div class="row">
+      <button class="btn dang" id="fDelete" style="display:none">削除</button>
+      <div class="sp"></div>
+      <button class="btn" data-close>キャンセル</button>
+      <button class="btn pri" id="fSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 1日コピー -->
+<div class="modal" id="copyModal">
+  <div class="sheet">
+    <div class="h2">この日の時間割をコピー</div>
+    <p class="muted" id="copyInfo"></p>
+    <div class="two">
+      <div class="field"><label>コピー先（開始日）</label><input type="date" id="cFrom"></div>
+      <div class="field"><label>コピー先（終了日）</label><input type="date" id="cTo"></div>
+    </div>
+    <div class="field"><label>曜日</label><div class="wds" id="cWds"></div></div>
+    <div class="field"><label><input type="checkbox" id="cReplace"> コピー先の既存の予定を消してから入れる</label></div>
+    <div class="row"><div class="sp"></div><button class="btn" data-close>キャンセル</button><button class="btn pri" id="cRun">コピー</button></div>
+  </div>
+</div>
+
+<input type="file" id="importFile" accept="application/json,.json" style="display:none">
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ========== ユーティリティ ========== */
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const hm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? (m % 60) + '分' : ''}` : `${m}分`;
+const WD = '日月火水木金土';
+const fmtDate = s => { const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => ymd(new Date());
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
+
+/* ========== データ ========== */
+const KEY = 'juken-jikanwari-v1';
+const DEFAULT = () => ({
+  version: 1,
+  exams: [
+    { id: 'kyotsu', name: '共通テスト', date: '2027-01-16', days: 2 },
+    { id: 'niji', name: '一橋 二次（前期）', date: '2027-02-25', days: 2 }
+  ],
+  subjects: [
+    { id: 'eng', name: '英語', color: '#e0584f' },
+    { id: 'jpn', name: '国語', color: '#d98c2b' },
+    { id: 'math', name: '数学', color: '#3b7dd8' },
+    { id: 'geo', name: '地理', color: '#2f9e6e' },
+    { id: 'kt', name: '共テ演習', color: '#8a5cd1' },
+    { id: 'sci', name: '理科', color: '#1aa3a3' },
+    { id: 'info', name: '情報', color: '#6b7c93' },
+    { id: 'school', name: '学校・塾', color: '#9c7b5b' },
+    { id: 'rest', name: '休憩・食事', color: '#a0a6b0' }
+  ],
+  items: []
+});
+let S;
+function load() {
+  try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
+  if (!S || !Array.isArray(S.items)) S = DEFAULT();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { toast('保存できませんでした（容量やプライベートモードを確認）'); }
+}
+const subj = id => S.subjects.find(s => s.id === id) || { name: '（削除した科目）', color: '#999' };
+const itemsOn = d => S.items.filter(i => i.date === d).sort((a, b) => toMin(a.start) - toMin(b.start) || toMin(a.end) - toMin(b.end));
+const examOn = d => S.exams.find(e => { const n = daysBetween(e.date, d); return n >= 0 && n < (e.days || 1); });
+
+/* ========== 状態 ========== */
+let tab = 'day', cur = today(), listRange = 'week', listSubj = 'all';
+
+/* ========== ヘッダー ========== */
+function renderHeader() {
+  const d = new Date();
+  $('#clock').textContent = `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  $('#countdowns').innerHTML = S.exams.map(e => {
+    const n = daysBetween(today(), e.date);
+    const inExam = n <= 0 && -n < (e.days || 1);
+    const v = inExam ? '本番！' : n > 0 ? `${n}<small>日</small>` : '<small>終了</small>';
+    return `<div class="cd"><div class="n">${esc(e.name)}まで（${fmtDate(e.date)}）</div><div class="d">${v}</div></div>`;
+  }).join('');
+}
+
+/* ========== 今日（日表示） ========== */
+function renderDay() {
+  const items = itemsOn(cur);
+  const isToday = cur === today();
+  const nm = nowMin();
+  const exam = examOn(cur);
+  const total = items.reduce((a, i) => a + toMin(i.end) - toMin(i.start), 0);
+  const done = items.filter(i => i.done).reduce((a, i) => a + toMin(i.end) - toMin(i.start), 0);
+
+  let h = `<div class="daynav">
+    <button class="btn" id="prevDay">◀</button>
+    <label class="date" for="pickDay">${fmtDate(cur)}${isToday ? '　<span class="muted">今日</span>' : ''}<input type="date" id="pickDay" value="${cur}"></label>
+    <button class="btn" id="nextDay">▶</button></div>
+    <div class="row" style="margin-bottom:10px">
+      <span class="muted">予定 ${items.length}件・${fmtDur(total)}　完了 ${fmtDur(done)}</span><div class="sp"></div>
+      ${isToday ? '' : '<button class="btn sm" id="goToday">今日へ</button>'}
+      <button class="btn sm" id="copyDay" ${items.length ? '' : 'disabled'}>この日をコピー</button>
+    </div>`;
+
+  if (exam) {
+    const n = daysBetween(exam.date, cur) + 1;
+    h += `<div class="banner exam">🎯 ${esc(exam.name)} ${exam.days > 1 ? `${n}日目` : ''}</div>`;
+  }
+
+  if (isToday && items.length) {
+    const nowItem = items.find(i => toMin(i.start) <= nm && nm < toMin(i.end));
+    const next = items.find(i => toMin(i.start) > nm);
+    if (nowItem) {
+      const left = toMin(nowItem.end) - nm;
+      h += `<div class="banner next">▶ 今：<b style="color:${subj(nowItem.subject).color}">${esc(subj(nowItem.subject).name)}</b>　残り ${fmtDur(left)}${next ? `<div class="muted" style="font-weight:600;margin-top:2px">次：${esc(subj(next.subject).name)} ${next.start}〜</div>` : ''}</div>`;
+    } else if (next) {
+      h += `<div class="banner next">⏭ 次：<b style="color:${subj(next.subject).color}">${esc(subj(next.subject).name)}</b> ${next.start}〜（あと ${fmtDur(toMin(next.start) - nm)}）</div>`;
+    } else {
+      h += `<div class="banner next">✅ 今日の予定はすべて終わりました</div>`;
+    }
+  }
+
+  if (!items.length) {
+    h += `<div class="card empty">この日の予定はまだありません。<br>右下の「＋」から追加できます。<br><br>
+      <button class="btn" id="sample">例の1日を入れてみる</button></div>`;
+  } else {
+    let prevEnd = null;
+    for (const i of items) {
+      const s = toMin(i.start), e = toMin(i.end), sb = subj(i.subject);
+      if (prevEnd !== null && s - prevEnd >= 5) h += `<div class="gap">― 空き ${fmtDur(s - prevEnd)} ―</div>`;
+      prevEnd = Math.max(prevEnd ?? 0, e);
+      let cls = '', prog = '', badge = '';
+      if (isToday) {
+        if (nm >= e) cls = 'past';
+        else if (nm >= s) { cls = 'now'; prog = `<div class="prog" style="width:${((nm - s) / (e - s) * 100).toFixed(1)}%"></div>`; badge = '<span class="badge">いま</span>'; }
+      } else if (cur < today()) cls = 'past';
+      if (i.done) cls += ' done';
+      h += `<div class="item ${cls}" data-id="${i.id}">
+        <div class="bar" style="background:${sb.color}"></div>
+        <div class="time"><b>${i.start}</b><span class="muted">〜${i.end}<br>${fmtDur(e - s)}</span></div>
+        <div class="body">
+          <div class="subj" style="color:${sb.color}">${esc(sb.name)}${badge}</div>
+          ${i.title ? `<div style="font-weight:600">${esc(i.title)}</div>` : ''}
+          ${i.place ? `<div class="meta">📍 ${esc(i.place)}</div>` : ''}
+          ${i.memo ? `<div class="memo">${esc(i.memo)}</div>` : ''}
+        </div>
+        <input type="checkbox" class="chk" data-done="${i.id}" ${i.done ? 'checked' : ''} aria-label="完了">
+        ${prog}</div>`;
+    }
+  }
+  $('#main').innerHTML = h;
+
+  $('#prevDay').onclick = () => { cur = addDays(cur, -1); render(); };
+  $('#nextDay').onclick = () => { cur = addDays(cur, 1); render(); };
+  const pick = $('#pickDay');
+  pick.onchange = () => { if (pick.value) { cur = pick.value; render(); } };
+  $('.daynav .date').onclick = e => { e.preventDefault(); pick.showPicker ? pick.showPicker() : pick.focus(); };
+  if ($('#goToday')) $('#goToday').onclick = () => { cur = today(); render(); };
+  if ($('#copyDay')) $('#copyDay').onclick = openCopy;
+  if ($('#sample')) $('#sample').onclick = addSample;
+  bindItemClicks();
+}
+
+function bindItemClicks() {
+  document.querySelectorAll('[data-done]').forEach(c => {
+    c.onclick = e => e.stopPropagation();
+    c.onchange = () => { const it = S.items.find(x => x.id === c.dataset.done); if (it) { it.done = c.checked; save(); render(); } };
+  });
+  document.querySelectorAll('[data-id]').forEach(el => el.onclick = () => openEdit(el.dataset.id));
+}
+
+function addSample() {
+  const d = cur;
+  const plan = [
+    ['06:30', '07:00', 'eng', '英単語・音読', ''],
+    ['07:00', '07:40', 'rest', '朝食・準備', ''],
+    ['08:00', '09:20', 'kt', '共テ 数学IA 演習', '時間を計って解く'],
+    ['09:30', '10:30', 'eng', '英語長文 2題', ''],
+    ['10:40', '12:00', 'math', '一橋 過去問', ''],
+    ['12:00', '13:00', 'rest', '昼食・休憩', ''],
+    ['13:00', '14:20', 'jpn', '共テ 国語 演習', ''],
+    ['14:30', '15:30', 'geo', '地理 論述', ''],
+    ['15:40', '16:40', 'kt', '理科・情報 復習', ''],
+    ['19:30', '21:00', 'eng', '二次 英作文・要約', ''],
+    ['21:10', '22:00', 'math', '今日の解き直し', '']
+  ];
+  for (const [s, e, sb, t, m] of plan) S.items.push({ id: uid(), date: d, start: s, end: e, subject: sb, title: t, place: '自宅', memo: m, done: false });
+  save(); render(); toast('例の時間割を入れました。タップで編集できます');
+}
+
+/* ========== 一覧表 ========== */
+function rangeDates() {
+  const t = today();
+  const [kt, nj] = [S.exams[0]?.date, S.exams[1]?.date];
+  switch (listRange) {
+    case 'week': return [t, addDays(t, 6)];
+    case '2w': return [t, addDays(t, 13)];
+    case 'kt': return [t, kt ? addDays(kt, (S.exams[0].days || 1) - 1) : addDays(t, 30)];
+    case 'niji': return [t, nj ? addDays(nj, (S.exams[1].days || 1) - 1) : addDays(t, 60)];
+    case 'past': return [addDays(t, -14), addDays(t, -1)];
+    default: {
+      const ds = S.items.map(i => i.date).sort();
+      return ds.length ? [ds[0], ds[ds.length - 1]] : [t, t];
+    }
+  }
+}
+function renderList() {
+  const [from, to] = rangeDates();
+  const t = today(), nm = nowMin();
+  let items = S.items.filter(i => i.date >= from && i.date <= to);
+  if (listSubj !== 'all') items = items.filter(i => i.subject === listSubj);
+  items.sort((a, b) => a.date.localeCompare(b.date) || toMin(a.start) - toMin(b.start));
+
+  // 科目別集計
+  const agg = {};
+  for (const i of items) {
+    const m = toMin(i.end) - toMin(i.start);
+    const a = agg[i.subject] || (agg[i.subject] = { plan: 0, done: 0 });
+    a.plan += m; if (i.done) a.done += m;
+  }
+  const ranges = [['week', '今週'], ['2w', '2週間'], ['kt', '共テまで'], ['niji', '二次まで'], ['past', '過去2週'], ['all', 'すべて']];
+  let h = `<div class="seg">${ranges.map(([k, l]) => `<button data-range="${k}" class="${listRange === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="row" style="margin-bottom:10px"><span class="muted">${fmtDate(from)} 〜 ${fmtDate(to)}</span><div class="sp"></div>
+    <select id="subjFilter" class="btn sm"><option value="all">全科目</option>${S.subjects.map(s => `<option value="${s.id}" ${listSubj === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>`;
+
+  const keys = Object.keys(agg).filter(k => k !== 'rest');
+  if (keys.length) {
+    h += `<div class="card"><div class="h2" style="font-size:15px">科目別の時間（休憩を除く）</div><div class="sumgrid">` +
+      keys.sort((a, b) => agg[b].plan - agg[a].plan).map(k => {
+        const s = subj(k), a = agg[k];
+        return `<div class="sum"><div class="chip"><span class="dot" style="background:${s.color}"></span>${esc(s.name)}</div>
+          <div class="v">${fmtDur(a.plan)}</div><div class="muted">完了 ${fmtDur(a.done)}</div>
+          <div class="meter"><i style="width:${a.plan ? a.done / a.plan * 100 : 0}%;background:${s.color}"></i></div></div>`;
+      }).join('') + `</div></div>`;
+  }
+
+  if (!items.length) {
+    h += `<div class="card empty">この期間の予定はありません。</div>`;
+  } else {
+    h += `<div class="tablewrap"><table><thead><tr><th>時間</th><th>分</th><th>科目</th><th>内容</th><th>場所</th><th>メモ</th><th>完了</th></tr></thead><tbody>`;
+    let last = '';
+    for (const i of items) {
+      if (i.date !== last) {
+        last = i.date;
+        const ex = examOn(i.date);
+        const dayTotal = items.filter(x => x.date === i.date && x.subject !== 'rest').reduce((a, x) => a + toMin(x.end) - toMin(x.start), 0);
+        h += `<tr class="dayhead ${i.date === t ? 'today' : ''} ${ex ? 'exam' : ''}"><td colspan="7">${fmtDate(i.date)}${i.date === t ? '　今日' : ''}${ex ? '　🎯 ' + esc(ex.name) : ''}<span style="float:right;font-weight:600">勉強 ${fmtDur(dayTotal)}</span></td></tr>`;
+      }
+      const s = subj(i.subject), st = toMin(i.start), en = toMin(i.end);
+      const isNow = i.date === t && st <= nm && nm < en;
+      h += `<tr class="click ${isNow ? 'nowrow' : ''} ${i.done ? 'donerow' : ''}" data-id="${i.id}">
+        <td class="t">${i.start}〜${i.end}</td><td class="t">${en - st}</td>
+        <td><span class="chip"><span class="dot" style="background:${s.color}"></span>${esc(s.name)}</span></td>
+        <td>${esc(i.title)}</td><td>${esc(i.place)}</td><td>${esc(i.memo)}</td>
+        <td><input type="checkbox" class="chk" style="width:22px;height:22px" data-done="${i.id}" ${i.done ? 'checked' : ''}></td></tr>`;
+    }
+    h += `</tbody></table></div>`;
+  }
+  $('#main').innerHTML = h;
+  document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { listRange = b.dataset.range; render(); });
+  $('#subjFilter').onchange = e => { listSubj = e.target.value; render(); };
+  bindItemClicks();
+}
+
+/* ========== 設定 ========== */
+function renderSettings() {
+  let h = `<div class="card"><div class="h2">試験日</div>` +
+    S.exams.map((e, k) => `<div class="srow"><input type="text" value="${esc(e.name)}" data-exname="${k}">
+      <input type="date" value="${e.date}" data-exdate="${k}"></div>`).join('') +
+    `<p class="muted">初期値：共通テスト 2027/1/16・17、一橋 前期二次 2027/2/25・26。変更があれば直してください。</p></div>`;
+
+  h += `<div class="card"><div class="row"><div class="h2" style="margin:0">科目と色</div><div class="sp"></div><button class="btn sm" id="addSubj">＋ 科目を追加</button></div>` +
+    S.subjects.map(s => `<div class="srow"><input type="color" value="${s.color}" data-scolor="${s.id}">
+      <input type="text" value="${esc(s.name)}" data-sname="${s.id}"><button class="btn sm dang" data-sdel="${s.id}">削除</button></div>`).join('') + `</div>`;
+
+  h += `<div class="card"><div class="h2">データ</div>
+    <p class="muted">データはこの端末のブラウザ内に保存されます（GitHubには送られません）。機種変更や別の端末で使うときはバックアップを使ってください。</p>
+    <div class="row"><button class="btn" id="exp">バックアップを書き出す</button><button class="btn" id="imp">バックアップを読み込む</button>
+    <div class="sp"></div><button class="btn dang" id="wipe">全部消す</button></div></div>
+    <p class="muted" style="text-align:center">iPadでは Safari の共有ボタン →「ホーム画面に追加」でアプリのように使えます。</p>`;
+  $('#main').innerHTML = h;
+
+  document.querySelectorAll('[data-exname]').forEach(i => i.onchange = () => { S.exams[i.dataset.exname].name = i.value || '試験'; save(); renderHeader(); });
+  document.querySelectorAll('[data-exdate]').forEach(i => i.onchange = () => { if (i.value) { S.exams[i.dataset.exdate].date = i.value; save(); renderHeader(); } });
+  document.querySelectorAll('[data-scolor]').forEach(i => i.oninput = () => { S.subjects.find(s => s.id === i.dataset.scolor).color = i.value; save(); });
+  document.querySelectorAll('[data-sname]').forEach(i => i.onchange = () => { S.subjects.find(s => s.id === i.dataset.sname).name = i.value || '無題'; save(); });
+  document.querySelectorAll('[data-sdel]').forEach(b => b.onclick = () => {
+    const id = b.dataset.sdel, n = S.items.filter(i => i.subject === id).length;
+    if (!confirm(`「${subj(id).name}」を削除しますか？${n ? `\n（この科目の予定 ${n}件は残り、科目名が「削除した科目」になります）` : ''}`)) return;
+    S.subjects = S.subjects.filter(s => s.id !== id); save(); render();
+  });
+  $('#addSubj').onclick = () => {
+    const palette = ['#e0584f', '#d98c2b', '#3b7dd8', '#2f9e6e', '#8a5cd1', '#1aa3a3', '#c2478f', '#5b8c2a'];
+    S.subjects.push({ id: uid(), name: '新しい科目', color: palette[S.subjects.length % palette.length] }); save(); render();
+  };
+  $('#exp').onclick = exportData;
+  $('#imp').onclick = () => $('#importFile').click();
+  $('#wipe').onclick = () => {
+    if (!confirm('すべての予定と設定を消して初期状態に戻します。元に戻せません。よろしいですか？')) return;
+    S = DEFAULT(); save(); render(); toast('初期状態に戻しました');
+  };
+}
+function exportData() {
+  const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `jikanwari-backup-${today()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('#importFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!Array.isArray(d.items) || !Array.isArray(d.subjects)) throw 0;
+      if (!confirm(`予定 ${d.items.length}件を読み込みます。今のデータは置き換わります。よろしいですか？`)) return;
+      S = d; if (!S.exams) S.exams = DEFAULT().exams; save(); render(); toast('読み込みました');
+    } catch (err) { toast('読み込めないファイルです'); }
+    e.target.value = '';
+  };
+  r.readAsText(f);
+};
+
+/* ========== 編集モーダル ========== */
+let editing = null, selSubj = null;
+function wdBoxes(el, checked) {
+  el.innerHTML = [...WD].map((w, k) => `<label><input type="checkbox" value="${k}" ${checked.includes(k) ? 'checked' : ''}><span>${w}</span></label>`).join('');
+}
+function drawSubjChips() {
+  $('#fSubj').innerHTML = S.subjects.map(s => `<button type="button" data-pick="${s.id}" class="${s.id === selSubj ? 'on' : ''}" style="background:${s.color}">${esc(s.name)}</button>`).join('');
+  document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { selSubj = b.dataset.pick; drawSubjChips(); });
+}
+function updDur() {
+  const s = $('#fStart').value, e = $('#fEnd').value;
+  $('#fDur').textContent = s && e && toMin(e) > toMin(s) ? `長さ：${fmtDur(toMin(e) - toMin(s))}` : '';
+}
+function openEdit(id) {
+  editing = id ? S.items.find(i => i.id === id) : null;
+  const items = itemsOn(cur);
+  const lastEnd = items.length ? items[items.length - 1].end : '09:00';
+  const st = editing ? editing.start : lastEnd;
+  const en = editing ? editing.end : hm(Math.min(toMin(st) + 60, 23 * 60 + 59));
+  $('#editTitle').textContent = editing ? '予定を編集' : '予定を追加';
+  $('#fDate').value = editing ? editing.date : cur;
+  $('#fStart').value = st; $('#fEnd').value = en;
+  $('#fTitle').value = editing?.title || ''; $('#fPlace').value = editing?.place || ''; $('#fMemo').value = editing?.memo || '';
+  selSubj = editing ? editing.subject : (S.subjects[0]?.id || null);
+  drawSubjChips();
+  $('#repeatBox').style.display = editing ? 'none' : '';
+  $('#fRepeat').value = 'none'; $('#repeatOpts').style.display = 'none';
+  wdBoxes($('#fWds'), [parseYmd(cur).getDay()]);
+  $('#fUntil').value = S.exams[0]?.date ? addDays(S.exams[0].date, -1) : addDays(cur, 7);
+  $('#fDelete').style.display = editing ? '' : 'none';
+  $('#fWarn').style.display = 'none';
+  updDur();
+  $('#editModal').classList.add('show');
+}
+$('#fStart').oninput = updDur; $('#fEnd').oninput = updDur;
+$('#fRepeat').onchange = () => {
+  const v = $('#fRepeat').value;
+  $('#repeatOpts').style.display = v === 'none' ? 'none' : '';
+  $('#wdField').style.display = v === 'weekly' ? '' : 'none';
+};
+$('#fSave').onclick = () => {
+  const date = $('#fDate').value, start = $('#fStart').value, end = $('#fEnd').value;
+  const warn = m => { $('#fWarn').textContent = m; $('#fWarn').style.display = 'block'; };
+  if (!date || !start || !end) return warn('日付と時間を入れてください');
+  if (toMin(end) <= toMin(start)) return warn('終了は開始より後にしてください（日をまたぐ予定は2つに分けてください）');
+  if (!selSubj) return warn('科目を選んでください');
+  const base = { start, end, subject: selSubj, title: $('#fTitle').value.trim(), place: $('#fPlace').value.trim(), memo: $('#fMemo').value.trim() };
+
+  let dates = [date];
+  const rep = editing ? 'none' : $('#fRepeat').value;
+  if (rep !== 'none') {
+    const until = $('#fUntil').value;
+    if (!until || until < date) return warn('「いつまで」を開始日以降にしてください');
+    const wds = [...document.querySelectorAll('#fWds input:checked')].map(i => +i.value);
+    if (rep === 'weekly' && !wds.length) return warn('曜日を選んでください');
+    dates = [];
+    for (let d = date; d <= until; d = addDays(d, 1)) if (rep === 'daily' || wds.includes(parseYmd(d).getDay())) dates.push(d);
+    if (dates.length > 400) return warn('期間が長すぎます');
+  }
+  // 重なりチェック
+  const ov = dates.filter(d => S.items.some(i => i.date === d && i !== editing && toMin(i.start) < toMin(end) && toMin(start) < toMin(i.end)));
+  if (ov.length && !confirm(`${ov.slice(0, 3).map(fmtDate).join('、')}${ov.length > 3 ? ` ほか${ov.length - 3}日` : ''} に時間が重なる予定があります。このまま保存しますか？`)) return;
+
+  if (editing) Object.assign(editing, base, { date });
+  else for (const d of dates) S.items.push({ id: uid(), date: d, done: false, ...base });
+  save(); closeModals(); cur = date; render();
+  toast(editing ? '更新しました' : dates.length > 1 ? `${dates.length}日分を追加しました` : '追加しました');
+};
+$('#fDelete').onclick = () => {
+  if (!editing || !confirm('この予定を削除しますか？')) return;
+  S.items = S.items.filter(i => i !== editing); save(); closeModals(); render(); toast('削除しました');
+};
+
+/* ========== 1日コピー ========== */
+function openCopy() {
+  const n = itemsOn(cur).length;
+  $('#copyInfo').textContent = `${fmtDate(cur)} の予定 ${n}件を、選んだ期間・曜日の各日にコピーします（完了チェックは外れます）。`;
+  $('#cFrom').value = addDays(cur, 1); $('#cTo').value = addDays(cur, 7);
+  wdBoxes($('#cWds'), [0, 1, 2, 3, 4, 5, 6]);
+  $('#cReplace').checked = false;
+  $('#copyModal').classList.add('show');
+}
+$('#cRun').onclick = () => {
+  const from = $('#cFrom').value, to = $('#cTo').value;
+  if (!from || !to || to < from) return toast('期間を確認してください');
+  const wds = [...document.querySelectorAll('#cWds input:checked')].map(i => +i.value);
+  const src = itemsOn(cur), replace = $('#cReplace').checked;
+  const targets = [];
+  for (let d = from; d <= to && targets.length < 400; d = addDays(d, 1))
+    if (d !== cur && wds.includes(parseYmd(d).getDay())) targets.push(d);
+  if (!targets.length) return toast('コピー先の日がありません');
+  if (replace && !confirm(`${targets.length}日分の既存の予定を消してコピーします。よろしいですか？`)) return;
+  for (const d of targets) {
+    if (replace) S.items = S.items.filter(i => i.date !== d);
+    for (const i of src) S.items.push({ ...i, id: uid(), date: d, done: false });
+  }
+  save(); closeModals(); render(); toast(`${targets.length}日にコピーしました`);
+};
+
+/* ========== 共通 ========== */
+function closeModals() { document.querySelectorAll('.modal').forEach(m => m.classList.remove('show')); }
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModals);
+document.querySelectorAll('.modal').forEach(m => m.onclick = e => { if (e.target === m) closeModals(); });
+let tt;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2200); }
+
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  if (tab === 'day') cur = today();
+  render(); window.scrollTo(0, 0);
+});
+$('#fab').onclick = () => openEdit(null);
+
+function render() {
+  renderHeader();
+  $('#fab').style.display = tab === 'settings' ? 'none' : '';
+  if (tab === 'day') renderDay(); else if (tab === 'list') renderList(); else renderSettings();
+}
+
+// 1分ごとに「いま」の表示を更新（入力中は更新しない）
+let lastDay = today();
+setInterval(() => {
+  if (document.querySelector('.modal.show') || tab === 'settings') { renderHeader(); return; }
+  if (today() !== lastDay) { if (cur === lastDay) cur = today(); lastDay = today(); }
+  render();
+}, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('.modal.show')) render(); });
+
+load(); render();
+</script>
+</body>
+</html>
