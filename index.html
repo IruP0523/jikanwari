@@ -143,17 +143,32 @@ tr.click{cursor:pointer}
 .srow input[type=color]{width:40px;height:36px;border:0;padding:0;background:none}
 .srow input[type=date]{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 /* ホワイトボード */
-body.boardmode .cd{padding:4px 10px}
-body.boardmode .cd .d{font-size:18px}
-body.boardmode .countdowns{margin-top:6px}
-.boardbar{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch}
-.pen{flex:none;border:2px solid transparent;border-radius:6px 6px 10px 10px;padding:7px 11px;font-size:13px;font-weight:800;color:#1d2430;
+body.boardmode header{padding:calc(4px + env(safe-area-inset-top)) 10px 5px}
+body.boardmode header .wrap{display:flex;align-items:center;gap:10px;max-width:none}
+body.boardmode .title{font-size:14px;flex:none;gap:10px}
+body.boardmode .countdowns{margin:0;flex:1;justify-content:flex-end;gap:6px;flex-wrap:nowrap}
+body.boardmode .cd{flex:none;min-width:0;padding:2px 9px;border-radius:8px;display:flex;align-items:baseline;gap:5px}
+body.boardmode .cd .n{font-size:11px}
+body.boardmode .cd .d{font-size:15px}
+body.boardmode .cd .n .dt{display:none}
+body.boardmode main.wrap{max-width:none;padding:4px 4px 0}
+body.boardmode{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+body.boardmode nav.tabs button{flex-direction:row;justify-content:center;gap:5px;padding:7px 0 6px;font-size:12px}
+body.boardmode nav.tabs button .ic{font-size:15px}
+body.boardmode .fab{display:none!important}
+body.fullboard header,body.fullboard nav.tabs{display:none}
+body.fullboard{padding-bottom:0}
+body.fullboard main.wrap{padding-top:calc(4px + env(safe-area-inset-top))}
+.boardbar{display:flex;gap:6px;align-items:center;padding:3px 2px 5px}
+.boardbar .pens{flex:1;min-width:0;display:flex;gap:5px;align-items:center;overflow-x:auto;padding:4px 2px;-webkit-overflow-scrolling:touch}
+.boardbar .ctl{flex:none;display:flex;gap:4px;align-items:center}
+.pen{flex:none;border:2px solid transparent;border-radius:5px 5px 8px 8px;padding:4px 9px;font-size:12px;font-weight:800;color:#1d2430;
   box-shadow:0 2px 3px rgba(0,0,0,.18);transition:transform .12s}
 .pen.on{border-color:#1d2430;transform:translateY(-3px) rotate(-2deg);box-shadow:0 6px 10px rgba(0,0,0,.25)}
-.boardbar select{flex:none;padding:7px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
-.boardbar .btn{flex:none;padding:7px 11px}
+.boardbar select{flex:none;padding:4px 6px;font-size:13px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.boardbar .btn{flex:none;padding:4px 10px;font-size:13px}
 .bhint{font-size:12px;color:var(--sub);margin:-2px 2px 8px}
-.board{position:relative;overflow:auto;background:#fbfbf7;border-radius:14px;border:6px solid #d9dde3;
+.board{position:relative;overflow:auto;background:#fbfbf7;border-radius:8px;border:3px solid #d9dde3;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-overflow-scrolling:touch;color:#1d2430}
 .bhead{position:sticky;top:0;z-index:8;display:flex;background:rgba(251,251,247,.96);border-bottom:1px solid #dcdcd6}
 .corner{position:sticky;left:0;z-index:9;background:#fbfbf7;flex:none}
@@ -327,7 +342,7 @@ function renderHeader() {
     const n = daysBetween(today(), e.date);
     const inExam = n <= 0 && -n < (e.days || 1);
     const v = inExam ? '本番！' : n > 0 ? `${n}<small>日</small>` : '<small>終了</small>';
-    return `<div class="cd"><div class="n">${esc(e.name)}まで（${fmtDate(e.date)}）</div><div class="d">${v}</div></div>`;
+    return `<div class="cd"><div class="n">${esc(e.name)}まで<span class="dt">（${fmtDate(e.date)}）</span></div><div class="d">${v}</div></div>`;
   }).join('');
 }
 
@@ -478,12 +493,13 @@ function renderBoard() {
   const H = (24 * 60 - t0) * ppm;
   G = { ppm, cw, dates, t0 };
 
-  let h = `<div class="boardbar">
+  let h = `<div class="boardbar"><div class="pens">
     <button class="pen ${S.ui.pen ? '' : 'on'}" data-pen="" style="background:#fff">✋ 入力画面</button>` +
     S.subjects.map(s => `<button class="pen ${S.ui.pen === s.id ? 'on' : ''}" data-pen="${s.id}" style="background:${tint(s.color, .62)};border-top:5px solid ${s.color}">${esc(s.name)}</button>`).join('') +
-    `<select id="penLen">${[10, 15, 20, 30, 45, 60, 90, 120].map(m => `<option value="${m}" ${S.ui.len === m ? 'selected' : ''}>${fmtDur(m)}</option>`).join('')}</select>
-    <button class="btn" id="zOut">－</button><button class="btn" id="zIn">＋</button><button class="btn" id="goNow">今へ</button></div>
-    <div class="bhint">${S.ui.pen ? `「${esc(subj(S.ui.pen).name)}」の付箋を選択中：ボードをタップすると ${fmtDur(S.ui.len)} の付箋が貼れます` : 'ボードをタップすると予定の入力画面が開きます。上の科目を選ぶとタップだけで付箋が貼れます'}。長押しで移動、付箋の下の端で長さを変えられます。</div>`;
+    `</div><div class="ctl"><select id="penLen">${[10, 15, 20, 30, 45, 60, 90, 120].map(m => `<option value="${m}" ${S.ui.len === m ? 'selected' : ''}>${fmtDur(m)}</option>`).join('')}</select>
+    <button class="btn" id="zOut">－</button><button class="btn" id="zIn">＋</button><button class="btn" id="goNow">今へ</button>
+    <button class="btn" id="full">${document.body.classList.contains('fullboard') ? '⤡' : '⤢'}</button>
+    <button class="btn" id="help">？</button></div></div>`;
 
   h += `<div class="board" id="board"><div style="width:${AXIS_W + dates.length * cw}px">`;
   h += `<div class="bhead"><div class="corner" style="width:${AXIS_W}px"></div>` + dates.map(d => {
@@ -523,6 +539,8 @@ function renderBoard() {
   $('#penLen').onchange = e => { S.ui.len = +e.target.value; save(); render(); };
   $('#zIn').onclick = () => zoom(1); $('#zOut').onclick = () => zoom(-1);
   $('#goNow').onclick = () => scrollToNow(true);
+  $('#full').onclick = () => { document.body.classList.toggle('fullboard'); render(); };
+  $('#help').onclick = () => alert('使い方\n\n・上の科目を選んでボードをタップ → その時刻に付箋が貼れます（長さは横のメニューで変更）\n・「✋ 入力画面」を選んでタップ → くわしい入力画面が開きます\n・付箋を長押し → 上下で時間、左右で日付を移動\n・付箋の下の端を引っ張る → 長さを変更\n・付箋をタップ → 編集・削除\n・「⤢ 全画面」でボードだけの表示になります');
   document.querySelectorAll('.col').forEach(c => c.onclick = e => { if (!e.target.closest('.note')) tapBoard(c, e.clientY); });
   document.querySelectorAll('.note').forEach(n => {
     n.addEventListener('mousedown', e => { if (e.button === 0) startDrag(n, e.clientX, e.clientY, e.target.classList.contains('rz'), true); });
@@ -535,7 +553,8 @@ function renderBoard() {
 }
 function sizeBoard() {
   const b = $('#board'); if (!b) return;
-  b.style.height = Math.max(320, innerHeight - b.getBoundingClientRect().top - document.querySelector('nav.tabs').offsetHeight - 12) + 'px';
+  const nav = document.querySelector('nav.tabs');
+  b.style.height = Math.max(320, innerHeight - b.getBoundingClientRect().top - (document.body.classList.contains('fullboard') ? 0 : nav.offsetHeight) - 4) + 'px';
 }
 function scrollToNow(smooth) {
   const b = $('#board'); if (!b || !G) return;
@@ -865,6 +884,7 @@ $('#fab').onclick = () => openEdit(null);
 
 function render() {
   document.body.classList.toggle('boardmode', tab === 'board');
+  if (tab !== 'board') document.body.classList.remove('fullboard');
   renderHeader();
   $('#fab').style.display = tab === 'settings' ? 'none' : '';
   if (tab === 'board') renderBoard();
