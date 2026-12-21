@@ -359,6 +359,7 @@ function load() {
 function normalize() {
   if (!Array.isArray(S.exams)) S.exams = DEFAULT().exams;
   S.ui = Object.assign({ ppm: 1.6, pen: '', len: 30 }, S.ui || {});
+  if (!Array.isArray(S.events)) S.events = [];
   if (!S.seededMore) {
     const MAIN = ['eng', 'jpn', 'math', 'geo', 'kt'];
     for (const sb of S.subjects) if (sb.main === undefined) sb.main = MAIN.includes(sb.id);
@@ -372,6 +373,37 @@ function normalize() {
     ];
     for (const a of add) if (!S.subjects.some(x => x.id === a.id)) S.subjects.push({ ...a, main: false });
     S.seededMore = 1;
+  }
+  if (!S.seededZkai2612) {
+    const T = 'Z会×PASSLABO 共テ模試', P = '自宅（LIVE）';
+    const Z = [
+      ['2026-12-26', '10:25', '10:40', 'kt', 'LIVE開始＋注意事項説明'],
+      ['2026-12-26', '10:40', '11:40', 'geo', '社会①（60分）'],
+      ['2026-12-26', '11:40', '13:00', 'rest', '昼休憩'],
+      ['2026-12-26', '13:00', '14:30', 'jpn', '国語（90分）'],
+      ['2026-12-26', '14:30', '15:20', 'rest', '休憩'],
+      ['2026-12-26', '15:20', '16:40', 'eng', '英語リーディング（80分）'],
+      ['2026-12-26', '16:40', '17:20', 'rest', '休憩'],
+      ['2026-12-26', '17:20', '17:50', 'eng', '英語リスニング（30分）'],
+      ['2026-12-27', '09:15', '09:30', 'kt', 'LIVE開始＋注意事項説明'],
+      ['2026-12-27', '09:30', '10:30', 'sci', '理科①（or社会②）（60分）'],
+      ['2026-12-27', '10:30', '10:40', 'rest', '休憩'],
+      ['2026-12-27', '10:40', '11:40', 'sci', '理科②（or理科基礎）（60分）'],
+      ['2026-12-27', '11:40', '13:00', 'rest', '昼休憩'],
+      ['2026-12-27', '13:00', '14:10', 'math', '数学IA（70分）'],
+      ['2026-12-27', '14:10', '15:00', 'rest', '休憩'],
+      ['2026-12-27', '15:00', '16:10', 'math', '数学IIBC（70分）'],
+      ['2026-12-27', '16:10', '17:00', 'rest', '休憩'],
+      ['2026-12-27', '17:00', '18:00', 'info', '情報（60分）'],
+      ['2026-12-27', '18:00', '18:30', 'review', '自己採点タイム'],
+      ['2026-12-27', '18:30', '19:30', 'review', '各科目総評（国語・英語・数学・理科/社会/情報）'],
+      ['2026-12-27', '19:30', '20:00', 'review', '質問対応']
+    ];
+    const sid = id => S.subjects.some(x => x.id === id) ? id : (S.subjects.find(x => x.id === 'kt') || S.subjects[0]).id;
+    for (const [date, start, end, sb, title] of Z)
+      S.items.push({ id: uid(), date, start, end, subject: sid(sb), title, place: P, memo: T, done: false });
+    S.events.push({ id: uid(), date: '2026-12-26', end: '2026-12-27', name: 'Z会 共テ模試', kind: 'test' });
+    S.seededZkai2612 = 1; save();
   }
   if (!Array.isArray(S.events)) S.events = [];
   if (!S.seededEvents) {
