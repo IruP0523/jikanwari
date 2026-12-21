@@ -197,6 +197,11 @@ body.fullboard main.wrap{padding-top:calc(4px + env(safe-area-inset-top))}
 .note.compact .nc b{font-weight:900}
 .note.compact .rz{height:9px}.note.compact .rz::after{display:none}
 .note.clip::after{content:'…';position:absolute;right:2px;bottom:0;padding:0 3px;font-weight:900;font-size:12px;background:inherit;border-radius:4px}
+.more{position:fixed;z-index:46;width:300px;max-width:calc(100vw - 16px);background:var(--card);color:var(--text);border:1px solid var(--line);
+  border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:12px;display:none}
+.more.show{display:block}
+.more .grid{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.more .pen{font-size:13px;padding:7px 11px}
 .peek{position:fixed;z-index:45;width:290px;max-width:calc(100vw - 16px);background:var(--card);color:var(--text);border:1px solid var(--line);
   border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:12px 14px;display:none}
 .peek.show{display:block}
@@ -302,6 +307,7 @@ body.fullboard main.wrap{padding-top:calc(4px + env(safe-area-inset-top))}
 <input type="file" id="importFile" accept="application/json,.json" style="display:none">
 <div class="toast" id="toast"></div>
 <div class="peek" id="peek"></div>
+<div class="more" id="more"></div>
 
 <script>
 'use strict';
@@ -352,6 +358,20 @@ function load() {
 function normalize() {
   if (!Array.isArray(S.exams)) S.exams = DEFAULT().exams;
   S.ui = Object.assign({ ppm: 1.6, pen: '', len: 30 }, S.ui || {});
+  if (!S.seededMore) {
+    const MAIN = ['eng', 'jpn', 'math', 'geo', 'kt'];
+    for (const sb of S.subjects) if (sb.main === undefined) sb.main = MAIN.includes(sb.id);
+    const add = [
+      { id: 'sleep', name: '睡眠', color: '#5b6b8c' },
+      { id: 'bath', name: '風呂・身支度', color: '#6fa3c7' },
+      { id: 'move', name: '移動', color: '#8c8a5b' },
+      { id: 'review', name: '復習・解き直し', color: '#d4639a' },
+      { id: 'mock', name: '模試', color: '#c0392b' },
+      { id: 'free', name: '自由メモ', color: '#e2b93b', ask: true }
+    ];
+    for (const a of add) if (!S.subjects.some(x => x.id === a.id)) S.subjects.push({ ...a, main: false });
+    S.seededMore = 1;
+  }
   if (!Array.isArray(S.events)) S.events = [];
   if (!S.seededEvents) {
     for (const [date, end, name, kind] of SEED_EVENTS) S.events.push({ id: uid(), date, end, name, kind });
@@ -560,7 +580,12 @@ function renderBoard() {
 
   let h = `<div class="boardbar"><div class="pens">
     <button class="pen ${S.ui.pen ? '' : 'on'}" data-pen="" style="background:#fff">✋ 入力画面</button>` +
-    S.subjects.map(s => `<button class="pen ${S.ui.pen === s.id ? 'on' : ''}" data-pen="${s.id}" style="background:${tint(s.color, .62)};border-top:5px solid ${s.color}">${esc(s.name)}</button>`).join('') +
+    S.subjects.filter(s => s.main).map(s => `<button class="pen ${S.ui.pen === s.id ? 'on' : ''}" data-pen="${s.id}" style="background:${tint(s.color, .62)};border-top:5px solid ${s.color}">${esc(s.name)}</button>`).join('') +
+    (() => {
+      const o = S.subjects.find(s => s.id === S.ui.pen && !s.main);
+      return o ? `<button class="pen on" id="moreBtn" style="background:${tint(o.color, .62)};border-top:5px solid ${o.color}">${esc(o.name)} ▾</button>`
+               : `<button class="pen" id="moreBtn" style="background:#fff;border-top:5px solid #9aa1ab">その他 ▾</button>`;
+    })() +
     `</div><div class="ctl"><select id="penLen">${[10, 15, 20, 30, 45, 60, 90, 120].map(m => `<option value="${m}" ${S.ui.len === m ? 'selected' : ''}>${fmtDur(m)}</option>`).join('')}</select>
     <button class="btn" id="zOut">－</button><button class="btn" id="zIn">＋</button><button class="btn" id="goNow">今へ</button>
     <button class="btn" id="full">${document.body.classList.contains('fullboard') ? '⤡' : '⤢'}</button>
@@ -601,7 +626,8 @@ function renderBoard() {
   b.addEventListener('scroll', closePeek, { passive: true });
   if (keep) { b.scrollLeft = keep.l; b.scrollTop = keep.t; } else scrollToNow(false);
 
-  document.querySelectorAll('[data-pen]').forEach(p => p.onclick = () => { S.ui.pen = p.dataset.pen; save(); render(); });
+  document.querySelectorAll('.pens [data-pen]').forEach(p => p.onclick = () => { S.ui.pen = p.dataset.pen; save(); render(); });
+  $('#moreBtn').onclick = e => { e.stopPropagation(); openMore($('#moreBtn')); };
   $('#penLen').onchange = e => { S.ui.len = +e.target.value; save(); render(); };
   $('#zIn').onclick = () => zoom(1); $('#zOut').onclick = () => zoom(-1);
   $('#goNow').onclick = () => scrollToNow(true);
@@ -644,7 +670,9 @@ function tapBoard(col, y) {
   m = clamp(m, 0, MAX_END - 5);
   const end = Math.min(m + S.ui.len, MAX_END);
   if (!S.ui.pen) { cur = d; openEdit(null, { date: d, start: hm(m), end: hm(end) }); return; }
-  const it = { id: uid(), date: d, start: hm(m), end: hm(end), subject: S.ui.pen, title: '', place: '', memo: '', done: false };
+  let title = '';
+  if (subj(S.ui.pen).ask) { title = prompt('付箋に書く内容', '') ?? null; if (title === null) return; title = title.trim(); }
+  const it = { id: uid(), date: d, start: hm(m), end: hm(end), subject: S.ui.pen, title, place: '', memo: '', done: false };
   S.items.push(it); save(); render();
   toast(`${subj(it.subject).name} ${it.start}〜${it.end} を貼りました`);
 }
@@ -712,6 +740,31 @@ function fitNotes() {
     if (!fits()) n.classList.add('clip');
   });
 }
+// 「その他」の付箋を選ぶ
+const PALETTE = ['#e0584f', '#d98c2b', '#3b7dd8', '#2f9e6e', '#8a5cd1', '#1aa3a3', '#c2478f', '#5b8c2a', '#b5651d', '#4c6ef5'];
+function closeMore() { $('#more').classList.remove('show'); }
+function openMore(btn) {
+  const m = $('#more'), others = S.subjects.filter(s => !s.main);
+  m.innerHTML = `<div style="font-weight:800">その他の付箋</div>
+    <div class="grid">${others.map(s => `<button class="pen ${S.ui.pen === s.id ? 'on' : ''}" data-mpen="${s.id}" style="background:${tint(s.color, .62)};border-top:5px solid ${s.color}">${esc(s.name)}${s.ask ? ' ✏️' : ''}</button>`).join('') || '<span class="muted">まだありません</span>'}</div>
+    <div class="row"><button class="btn sm" id="mNew">＋ 新しい付箋を作る</button><div class="sp"></div><button class="btn sm" id="mClose">閉じる</button></div>
+    <p class="muted" style="margin:8px 0 0">✏️ の付箋は、貼るときに書く内容を入力できます。</p>`;
+  m.classList.add('show');
+  const r = btn.getBoundingClientRect();
+  m.style.left = clamp(r.left, 8, innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = (r.bottom + 6) + 'px';
+  m.querySelectorAll('[data-mpen]').forEach(b => b.onclick = () => { S.ui.pen = b.dataset.mpen; save(); closeMore(); render(); });
+  $('#mClose').onclick = closeMore;
+  $('#mNew').onclick = () => {
+    const name = (prompt('新しい付箋の名前（例：塾、部活、昼寝）', '') || '').trim();
+    if (!name) return;
+    const sb = { id: uid(), name, color: PALETTE[S.subjects.length % PALETTE.length], main: false };
+    S.subjects.push(sb); S.ui.pen = sb.id; save(); closeMore(); render();
+    toast(`「${name}」の付箋を作りました。色は設定で変えられます`);
+  };
+}
+document.addEventListener('pointerdown', e => { const m = $('#more'); if (m.classList.contains('show') && !m.contains(e.target) && e.target.id !== 'moreBtn') closeMore(); }, true);
+
 // 付箋の中身を全部見せる吹き出し
 let peekClosed = 0;
 const peekClosedAt = ms => Date.now() - peekClosed < ms;
@@ -853,7 +906,10 @@ function renderSettings() {
 
   h += `<div class="card"><div class="row"><div class="h2" style="margin:0">科目と色</div><div class="sp"></div><button class="btn sm" id="addSubj">＋ 科目を追加</button></div>` +
     S.subjects.map(s => `<div class="srow"><input type="color" value="${s.color}" data-scolor="${s.id}">
-      <input type="text" value="${esc(s.name)}" data-sname="${s.id}"><button class="btn sm dang" data-sdel="${s.id}">削除</button></div>`).join('') + `</div>`;
+      <input type="text" value="${esc(s.name)}" data-sname="${s.id}">
+      <label class="muted" style="white-space:nowrap"><input type="checkbox" data-smain="${s.id}" ${s.main ? 'checked' : ''}> よく使う</label>
+      <button class="btn sm dang" data-sdel="${s.id}">削除</button></div>`).join('') +
+    `<p class="muted">「よく使う」にチェックした付箋はボードの上の列に並びます。チェックのないものは「その他 ▾」から選べます。</p></div>`;
 
   h += `<div class="card"><div class="h2">データ</div>
     <p class="muted">データはこの端末のブラウザ内に保存されます（GitHubには送られません）。機種変更や別の端末で使うときはバックアップを使ってください。</p>
@@ -881,6 +937,7 @@ function renderSettings() {
     S.events = S.events.filter(x => x !== e); save(); render();
   });
   $('#addEv').onclick = () => { S.events.push({ id: uid(), date: today(), end: today(), name: '新しい行事', kind: 'school' }); save(); render(); };
+  document.querySelectorAll('[data-smain]').forEach(i => i.onchange = () => { S.subjects.find(s => s.id === i.dataset.smain).main = i.checked; save(); });
   $('#addSubj').onclick = () => {
     const palette = ['#e0584f', '#d98c2b', '#3b7dd8', '#2f9e6e', '#8a5cd1', '#1aa3a3', '#c2478f', '#5b8c2a'];
     S.subjects.push({ id: uid(), name: '新しい科目', color: palette[S.subjects.length % palette.length] }); save(); render();
