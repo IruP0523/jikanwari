@@ -282,6 +282,7 @@ body.fullboard main.wrap{padding-top:calc(4px + env(safe-area-inset-top))}
     <div class="warn" id="fWarn"></div>
     <div class="row">
       <button class="btn dang" id="fDelete" style="display:none">削除</button>
+      <button class="btn" id="fDup" style="display:none">複製</button>
       <div class="sp"></div>
       <button class="btn" data-close>キャンセル</button>
       <button class="btn pri" id="fSave">保存</button>
@@ -779,6 +780,8 @@ function openPeek(id, noteEl) {
     ${it.place ? `<div class="pline">📍 ${esc(it.place)}</div>` : ''}
     ${it.memo ? `<div class="pline">📝 ${esc(it.memo)}</div>` : ''}
     ${!it.title && !it.place && !it.memo ? '<div class="pline muted">内容・場所・メモは「編集」から入れられます</div>' : ''}
+    <div class="row" style="gap:6px"><span class="muted" style="font-weight:700">複製</span>
+      <button class="btn sm" id="pDupNext">すぐ後ろに</button><button class="btn sm" id="pDupDay">翌日の同じ時間に</button><button class="btn sm" id="pDupPick">日付を選ぶ</button></div>
     <div class="row"><button class="btn sm" id="pDone">${it.done ? '未完了に戻す' : '✓ 完了'}</button><div class="sp"></div>
       <button class="btn sm dang" id="pDel">削除</button><button class="btn sm pri" id="pEdit">編集</button></div>`;
   p.classList.add('show');
@@ -791,6 +794,18 @@ function openPeek(id, noteEl) {
     top = r.bottom + 8 + ph < innerHeight ? r.bottom + 8 : clamp(r.top - ph - 8, 8, innerHeight - ph - 8);
   p.style.left = left + 'px'; p.style.top = top + 'px';
   $('#pEdit').onclick = () => { closePeek(); openEdit(id); };
+  $('#pDupNext').onclick = () => {
+    const st = toMin(it.end), en = Math.min(st + dur, MAX_END);
+    if (en - st < 5) return toast('24時を過ぎるので、後ろには複製できません');
+    S.items.push({ ...it, id: uid(), start: hm(st), end: hm(en), done: false });
+    save(); closePeek(); render(); toast(`${it.end}〜${hm(en)} に複製しました`);
+  };
+  $('#pDupDay').onclick = () => {
+    const d = addDays(it.date, 1);
+    S.items.push({ ...it, id: uid(), date: d, done: false });
+    save(); closePeek(); render(); toast(`${fmtDate(d)} ${it.start}〜 に複製しました`);
+  };
+  $('#pDupPick').onclick = () => { closePeek(); openEdit(null, copyOf(it)); };
   $('#pDone').onclick = () => { it.done = !it.done; save(); closePeek(); render(); };
   $('#pDel').onclick = () => { if (!confirm('この付箋を削除しますか？')) return; S.items = S.items.filter(x => x !== it); save(); closePeek(); render(); toast('削除しました'); };
 }
@@ -985,23 +1000,26 @@ function updDur() {
   const s = $('#fStart').value, e = $('#fEnd').value;
   $('#fDur').textContent = s && e && toMin(e) > toMin(s) ? `長さ：${fmtDur(toMin(e) - toMin(s))}` : '';
 }
+const copyOf = it => ({ date: it.date, start: it.start, end: it.end, subject: it.subject, title: it.title, place: it.place, memo: it.memo, copy: true });
 function openEdit(id, pre) {
   editing = id ? S.items.find(i => i.id === id) : null;
   const items = itemsOn(cur);
   const lastEnd = items.length ? items[items.length - 1].end : '09:00';
   const st = editing ? editing.start : pre ? pre.start : lastEnd;
   const en = editing ? editing.end : pre ? pre.end : hm(Math.min(toMin(st) + 60, 23 * 60 + 59));
-  $('#editTitle').textContent = editing ? '予定を編集' : '予定を追加';
+  $('#editTitle').textContent = editing ? '予定を編集' : pre?.copy ? '付箋を複製（日付や時間を選んで保存）' : '予定を追加';
   $('#fDate').value = editing ? editing.date : pre ? pre.date : cur;
   $('#fStart').value = st; $('#fEnd').value = en;
-  $('#fTitle').value = editing?.title || ''; $('#fPlace').value = editing?.place || ''; $('#fMemo').value = editing?.memo || '';
-  selSubj = editing ? editing.subject : (S.ui.pen || S.subjects[0]?.id || null);
+  const src = editing || pre || {};
+  $('#fTitle').value = src.title || ''; $('#fPlace').value = src.place || ''; $('#fMemo').value = src.memo || '';
+  selSubj = editing ? editing.subject : pre?.subject || (S.ui.pen || S.subjects[0]?.id || null);
   drawSubjChips();
   $('#repeatBox').style.display = editing ? 'none' : '';
   $('#fRepeat').value = 'none'; $('#repeatOpts').style.display = 'none';
   wdBoxes($('#fWds'), [parseYmd(cur).getDay()]);
   $('#fUntil').value = S.exams[0]?.date ? addDays(S.exams[0].date, -1) : addDays(cur, 7);
   $('#fDelete').style.display = editing ? '' : 'none';
+  $('#fDup').style.display = editing ? '' : 'none';
   $('#fWarn').style.display = 'none';
   updDur();
   $('#editModal').classList.add('show');
@@ -1040,6 +1058,7 @@ $('#fSave').onclick = () => {
   save(); closeModals(); cur = date; render();
   toast(editing ? '更新しました' : dates.length > 1 ? `${dates.length}日分を追加しました` : '追加しました');
 };
+$('#fDup').onclick = () => { const it = editing; closeModals(); openEdit(null, copyOf(it)); };
 $('#fDelete').onclick = () => {
   if (!editing || !confirm('この予定を削除しますか？')) return;
   S.items = S.items.filter(i => i !== editing); save(); closeModals(); render(); toast('削除しました');
