@@ -405,6 +405,44 @@ function normalize() {
     S.events.push({ id: uid(), date: '2026-12-26', end: '2026-12-27', name: 'Z会 共テ模試', kind: 'test' });
     S.seededZkai2612 = 1; save();
   }
+  if (!S.seededPacks) {
+    // Z会模試と同じ時間割で、駿台・河合の予想問題パックを解く
+    const D1 = [
+      ['10:25', '10:40', 'kt', '準備・注意事項確認'],
+      ['10:40', '11:40', 'geo', '社会①（60分）'],
+      ['11:40', '13:00', 'rest', '昼休憩'],
+      ['13:00', '14:30', 'jpn', '国語（90分）'],
+      ['14:30', '15:20', 'rest', '休憩'],
+      ['15:20', '16:40', 'eng', '英語リーディング（80分）'],
+      ['16:40', '17:20', 'rest', '休憩'],
+      ['17:20', '17:50', 'eng', '英語リスニング（30分）']
+    ];
+    const D2 = [
+      ['09:15', '09:30', 'kt', '準備・注意事項確認'],
+      ['09:30', '10:30', 'sci', '理科①（or社会②）（60分）'],
+      ['10:30', '10:40', 'rest', '休憩'],
+      ['10:40', '11:40', 'sci', '理科②（or理科基礎）（60分）'],
+      ['11:40', '13:00', 'rest', '昼休憩'],
+      ['13:00', '14:10', 'math', '数学IA（70分）'],
+      ['14:10', '15:00', 'rest', '休憩'],
+      ['15:00', '16:10', 'math', '数学IIBC（70分）'],
+      ['16:10', '17:00', 'rest', '休憩'],
+      ['17:00', '18:00', 'info', '情報（60分）'],
+      ['18:00', '18:30', 'review', '自己採点タイム'],
+      ['18:30', '19:30', 'review', '各科目の解説を読む'],
+      ['19:30', '20:00', 'review', '疑問点の整理・解き直し']
+    ];
+    const sid = id => S.subjects.some(x => x.id === id) ? id : (S.subjects.find(x => x.id === 'kt') || S.subjects[0]).id;
+    const pack = (d1, d2, name) => {
+      for (const [d, rows] of [[d1, D1], [d2, D2]])
+        for (const [start, end, sb, title] of rows)
+          S.items.push({ id: uid(), date: d, start, end, subject: sid(sb), title, place: '自宅', memo: name, done: false });
+      S.events.push({ id: uid(), date: d1, end: d2, name, kind: 'test' });
+    };
+    pack('2026-12-30', '2026-12-31', '駿台 共テパック');
+    pack('2027-01-09', '2027-01-10', '河合 共テパック');
+    S.seededPacks = 1; save();
+  }
   if (!Array.isArray(S.events)) S.events = [];
   if (!S.seededEvents) {
     for (const [date, end, name, kind] of SEED_EVENTS) S.events.push({ id: uid(), date, end, name, kind });
